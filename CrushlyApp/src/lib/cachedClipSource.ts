@@ -1,11 +1,16 @@
 /**
  * The clip source the player should use, and how it gets better.
  *
- * A watched clip should come back instantly and work with no signal, so the
- * player starts on the network address it already had and swaps to the local file
- * once the download finishes — usually before the clip has been watched a second
- * time. There is deliberately no "downloading…" state for the member: the first
- * watch is the download, and it looks exactly like any other play.
+ * A watched clip should come back instantly and work with no signal. The player
+ * uses a local file only when that file already existed when this card mounted;
+ * otherwise it streams the network address and quietly fills the cache for the
+ * next mount. There is deliberately no "downloading…" state for the member.
+ *
+ * The important rule is that a background download must not replace the source
+ * of a player that is already showing the clip. `useVideoPlayer` treats a source
+ * change as a new player, so swapping remote → local mid-playback restarts the
+ * decoder and looks like a glitch. The cache improves the *next* watch, not the
+ * current one.
  *
  * The flow, per URL:
  *   1. is it already cached? → use the file, no network at all
@@ -35,8 +40,10 @@ export function useCachedClip(uri: string | null | undefined): string | null {
       if (inFlight.has(uri)) return;
       inFlight.add(uri);
       try {
-        const file = await cacheClip(uri);
-        if (live && file) setLocal(file);
+        // Fill the cache for the next mount, but do not swap this player's
+        // source while it may be playing. A mid-playback replace is a decoder
+        // restart, which is exactly the tail-of-feed glitch we are avoiding.
+        await cacheClip(uri);
       } finally {
         inFlight.delete(uri);
       }

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { FlatList, RefreshControl, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation, useRoute, type RouteProp } from '@react-navigation/native';
@@ -72,7 +72,9 @@ export function FeedScreen() {
   // Clips never reach a screen in this build, whichever list they came out of.
   const posts = shownPosts(following.posts);
   const { data: badges } = useBadges(true);
-  const focus = useFeedFocus();
+  const [connectionsHeaderHeight, setConnectionsHeaderHeight] = useState(0);
+  const connectionsTop = insets.top + STRIP + space.sm;
+  const focus = useFeedFocus({ topPadding: connectionsTop, headerHeight: connectionsHeaderHeight, gap: space.md });
 
   // Connections has its own bottom navigation destination, not a third Home
   // swipe page. Keeping separate state prevents the two instances drifting.
@@ -135,6 +137,13 @@ export function FeedScreen() {
     }
     return built;
   })();
+  const rowIds = useMemo(
+    () => rows.map((row) => (row.kind === 'item' ? row.item.id : null)),
+    [rows],
+  );
+  useEffect(() => {
+    focus.syncIds(rowIds);
+  }, [rowIds, focus.syncIds]);
 
   return (
     <View {...(isConnections ? {} : swipe.panHandlers)} style={{ flex: 1, backgroundColor: colors.bg }}>
@@ -255,17 +264,24 @@ export function FeedScreen() {
             width: contentWidth,
             alignSelf: 'center',
             gap: space.md,
-            paddingTop: insets.top + STRIP + space.sm,
+            paddingTop: connectionsTop,
             paddingHorizontal: space.md,
             paddingBottom: space.xxxl,
             flexGrow: 1,
           }}
           ListHeaderComponent={
-            <ConnectionsTop
-              selected={circleFilter}
-              onSelect={setCircleFilter}
-              onCompose={() => navigation.navigate('CreatePost')}
-            />
+            <View
+              onLayout={(e) => {
+                const h = e.nativeEvent.layout.height;
+                setConnectionsHeaderHeight((prev) => (Math.abs(prev - h) > 0.5 ? h : prev));
+              }}
+            >
+              <ConnectionsTop
+                selected={circleFilter}
+                onSelect={setCircleFilter}
+                onCompose={() => navigation.navigate('CreatePost')}
+              />
+            </View>
           }
           refreshControl={
             <RefreshControl refreshing={following.isRefetching} onRefresh={following.refresh} tintColor={colors.text} />

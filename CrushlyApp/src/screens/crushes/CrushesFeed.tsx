@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { FlatList, Platform, RefreshControl, View } from 'react-native';
 import { Image } from 'expo-image';
 import { mediaUrl } from '../../api/client';
@@ -16,6 +16,7 @@ import { Measured, useFeedFocus } from '../../components/feed/FeedFocus';
 import { useLayout } from '../../components/Layout';
 import { useCrushesFeed, useFlowSuggestions } from '../../api/hooks';
 import { shownPosts } from '../../lib/features';
+import { useSuggestionGate } from '../../lib/useSuggestionGate';
 import { space } from '../../theme/tokens';
 import { useTheme } from '../../theme/ThemeProvider';
 import type { RootStackParamList } from '../../navigation/types';
@@ -56,9 +57,22 @@ export function CrushesFeed({ embedded = true }: { embedded?: boolean }) {
   const { contentWidth } = useLayout();
   const feed = useCrushesFeed();
   const suggestions = useFlowSuggestions();
-  const suggestMap = new Map(suggestions.map((s) => [s.postId, s.term]));
-  // Which card is in front of the reader — the only one whose clip plays.
-  const focus = useFeedFocus();
+  const posts = useMemo(() => shownPosts(feed.posts), [feed.posts]);
+  const [headerHeight, setHeaderHeight] = useState(0);
+
+  // The strip is drawn over this pane at `insets.top + 4`, and it is 46 tall —
+  // so the list starts below the status bar *and* below the strip.
+  const top = embedded ? insets.top + STRIP + space.md : space.xs;
+
+  // Which card is in front of the reader — the only one whose clip plays. The
+  // focus line must know about the padding, the Moments header and the gap
+  // between cards; otherwise it drifts down the feed and picks the wrong player.
+  const focus = useFeedFocus({ topPadding: top, headerHeight, gap: space.md });
+  const suggestionGate = useSuggestionGate(suggestions, focus.activeId);
+  const rowIds = useMemo(() => posts.map((p) => p.id), [posts]);
+  useEffect(() => {
+    focus.syncIds(rowIds);
+  }, [rowIds, focus.syncIds]);
 
   // Start a small number of next images together, with the same auth and cache
   // keys as Photo. Do not download video or private messages in the background.
@@ -80,12 +94,6 @@ export function CrushesFeed({ embedded = true }: { embedded?: boolean }) {
   const onEndReached = useCallback(() => {
     feed.loadOlder();
   }, [feed]);
-
-  // The strip is drawn over this pane at `insets.top + 4`, and it is 46 tall —
-  // so the list starts below the status bar *and* below the strip. It used to
-  // start at 46 from the top of the pane, which on a phone with a 24 dp status
-  // bar put the first card under the last third of the strip.
-  const top = embedded ? insets.top + STRIP + space.md : space.xs;
 
   if (feed.isLoading) {
     return (
@@ -109,7 +117,7 @@ export function CrushesFeed({ embedded = true }: { embedded?: boolean }) {
 
   return (
     <FlatList
-      data={shownPosts(feed.posts)}
+      data={posts}
       keyExtractor={(p) => String(p.id)}
       showsVerticalScrollIndicator={false}
       /* `listProps` carries the scroll offset and the viewport height to the
@@ -118,9 +126,10 @@ export function CrushesFeed({ embedded = true }: { embedded?: boolean }) {
       /* Fewer rows alive at a time. Each mounted clip owns a native player, so a
          default window of twenty-one cards meant twenty-one of them, paused or
          not — the single largest cost in this feed on a real phone. */
-      windowSize={7}
-      initialNumToRender={3}
-      maxToRenderPerBatch={4}
+      windowSize={5}
+      initialNumToRender={2}
+      maxToRenderPerBatch={2}
+      removeClippedSubviews={Platform.OS === 'android'}
       /* Batch a touch slower so rows mount in one frame wave — the default
          cadence stuttered on the way to the end of the feed. */
       updateCellsBatchingPeriod={50}
@@ -166,7 +175,13 @@ export function CrushesFeed({ embedded = true }: { embedded?: boolean }) {
       */
       stickyHeaderIndices={[0]}
       ListHeaderComponent={
-        <View style={{ marginHorizontal: -space.md, backgroundColor: colors.bg }}>
+        <View
+          style={{ marginHorizontal: -space.md, backgroundColor: colors.bg }}
+          onLayout={(e) => {
+            const h = e.nativeEvent.layout.height;
+            setHeaderHeight((prev) => (Math.abs(prev - h) > 0.5 ? h : prev));
+          }}
+        >
           {/* Smaller than a profile row's 74 dp: this is a strip of faces above a
               column of posts, not the posts' equal. See MomentCircle. */}
           <MomentCircles size={58} />
@@ -177,7 +192,12 @@ export function CrushesFeed({ embedded = true }: { embedded?: boolean }) {
           {/* A clip is the card; a photograph and a written post keep the card
               they were designed for. See CrushClipCard. */}
           {item.mediaKind === 'video' && item.mediaUrl ? (
-            <CrushClipCard post={item} active={item.id === focus.activeId} suggest={suggestMap.get(item.id) ?? null} />
+            <CrushClipCard
+              post={item}
+              active={item.id === focus.activeId}
+              suggest={suggestionGate.termFor(item.id)}
+              onDismissSuggest={suggestionGate.dismiss}
+            />
           ) : (
             <PostCard post={item} active={item.id === focus.activeId} />
           )}

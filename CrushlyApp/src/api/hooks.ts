@@ -549,7 +549,7 @@ export function useFlow(limit = 20) {
  * invalidates both, so a new post appears at the top of whichever feed is open.
  */
 /** What the week is talking about — one trending term per video. */
-export function useFlowSuggestions(): { postId: number; term: string }[] {
+export function useFlowSuggestions(): { postId: number; term: string; score?: number }[] {
   const query = useQuery({
     queryKey: ['flowSuggestions'],
     queryFn: () => service.flowSuggest(),
@@ -1879,8 +1879,43 @@ export function useTrendTerms(): TrendTerm[] {
   return q.data ?? [];
 }
 
-/** What this member is into, from what they do — searches, posts, comments, chats. */
+/** What this member is into, from account signals only.
+ *
+ * This deliberately does not read private Whispers. The chat-aware profile is
+ * a separate, explicitly enabled surface; see `useChatInterestTerms`. */
 export function useInterestTerms(): TrendTerm[] {
-  const q = useQuery({ queryKey: ['holupp', 'interest-terms'], queryFn: () => service.interestTerms(), staleTime: 60_000 });
+  const q = useQuery({ queryKey: ['holupp', 'interest-terms', 'public'], queryFn: () => service.interestTerms(), staleTime: 60_000 });
   return q.data ?? [];
+}
+
+/** Chat-aware interests, fetched only after the member opts in. */
+export function useChatInterestTerms(enabled: boolean): TrendTerm[] {
+  const q = useQuery({
+    queryKey: ['holupp', 'interest-terms', 'chat'],
+    queryFn: () => service.interestTerms(12, true),
+    staleTime: 60_000,
+    enabled,
+  });
+  return enabled ? q.data ?? [] : [];
+}
+
+/** Owner-only personalization preferences. */
+export function usePersonalizationPrefs() {
+  return useQuery({
+    queryKey: ['holupp', 'personalization-preferences'],
+    queryFn: () => service.personalizationPrefs(),
+    staleTime: 60_000,
+  });
+}
+
+export function useSetPersonalizationChatOptIn() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (optIn: boolean) => service.setPersonalizationChatOptIn(optIn),
+    onSuccess: (prefs) => {
+      qc.setQueryData(['holupp', 'personalization-preferences'], prefs);
+      void qc.invalidateQueries({ queryKey: ['holupp', 'interest-terms'] });
+      void qc.invalidateQueries({ queryKey: ['flowSuggestions'] });
+    },
+  });
 }

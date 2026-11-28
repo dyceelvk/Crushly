@@ -1365,7 +1365,7 @@ export async function setRepostThought(postId: number, thought: string): Promise
 }
 
 /** What each video is about right now — one trending term per post. */
-export type FlowSuggestion = { postId: number; term: string };
+export type FlowSuggestion = { postId: number; term: string; score?: number };
 export type TrendTerm = { term: string; score: number; mentions: number };
 
 /** Terms the week's posts and comments keep using — one per video. */
@@ -2622,9 +2622,25 @@ export function trendTerms(limit = 12): Promise<TrendTerm[]> {
   return rpc<TrendTerm[]>('holupp_trends', { p_limit: limit });
 }
 
-/** What this member keeps doing, looking for, posting and talking about —
- *  including in private chats. Returned as interest terms only; no chat text
- *  is ever stored or shown. The personalisation half of the feed. */
-export function interestTerms(limit = 12): Promise<TrendTerm[]> {
-  return rpc<TrendTerm[]>('user_interest_profile', { p_limit: limit });
+/** What this member keeps doing, looking for, posting and talking about.
+ *
+ * The default RPC uses public/account signals only: searches, posts, comments,
+ * reactions and watched posts. Private Whispers are included only when the
+ * member has explicitly opted in and the caller asks for the chat-aware RPC.
+ * Returned as interest terms only; no chat text is ever stored or shown. */
+export function interestTerms(limit = 12, includeChat = false): Promise<TrendTerm[]> {
+  return rpc<TrendTerm[]>(includeChat ? 'user_interest_profile' : 'user_interest_profile_public', { p_limit: limit });
+}
+
+export type PersonalizationPrefs = { chatOptIn: boolean };
+
+/** Owner-only personalization switches. Missing row means the safe default. */
+export async function personalizationPrefs(): Promise<PersonalizationPrefs> {
+  const res = await rpc<PersonalizationPrefs | null>('personalization_preferences', {});
+  return { chatOptIn: !!res?.chatOptIn };
+}
+
+/** Explicit opt-in/opt-out for learning from private Whisper topics. */
+export function setPersonalizationChatOptIn(optIn: boolean): Promise<PersonalizationPrefs> {
+  return rpc<PersonalizationPrefs>('set_personalization_chat_opt_in', { p_opt_in: optIn });
 }

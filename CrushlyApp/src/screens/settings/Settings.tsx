@@ -22,7 +22,7 @@ import { ActionSheet } from '../../components/BottomSheet';
 import { EmptyState, LoadingBlock } from '../../components/States';
 import { Wordmark } from '../../components/Logo';
 import { useToast } from '../../components/Toast';
-import { keys, useBlocks, useMe, useUnblock, useUpdateNotificationSettings, useIsHolupAdmin } from '../../api/hooks';
+import { keys, useBlocks, useMe, useUnblock, useUpdateNotificationSettings, useIsHolupAdmin, usePersonalizationPrefs, useSetPersonalizationChatOptIn } from '../../api/hooks';
 import * as service from '../../api/service';
 import type { Me } from '../../api/types';
 import { useAuth } from '../../state/auth';
@@ -41,6 +41,8 @@ import type { ScreenProps } from '../../navigation/types';
 export function SettingsScreen({ navigation }: ScreenProps<'Settings'>) {
   const { data: me } = useMe();
   const { data: isAdmin } = useIsHolupAdmin();
+  const personalization = usePersonalizationPrefs();
+  const setChatOptIn = useSetPersonalizationChatOptIn();
   const { signOut } = useAuth();
   const { appearance, colors } = useTheme();
   const toast = useToast();
@@ -148,6 +150,17 @@ export function SettingsScreen({ navigation }: ScreenProps<'Settings'>) {
 
       <Group title="Discovery & privacy">
         <ListRow title="Discover preferences" subtitle="Age, distance, what you’re looking for" icon="options-outline" onPress={() => navigation.navigate('Filters')} />
+        <ListRow
+          title="Personalize from Whispers"
+          subtitle="Off by default. Let holUpp learn topics from your private chats to improve suggestions. Chat text is never shown."
+          icon="chatbox-ellipses-outline"
+          toggle={{
+            value: !!personalization.data?.chatOptIn,
+            onChange: (value) => setChatOptIn.mutate(value, {
+              onError: (e) => toast({ kind: 'error', title: 'Couldn’t save preference', message: errorLine(e) }),
+            }),
+          }}
+        />
         <ListRow title="Privacy & visibility" subtitle="Distance, online status, who can reach you" icon="eye-off-outline" onPress={() => navigation.navigate('Privacy')} last />
       </Group>
 

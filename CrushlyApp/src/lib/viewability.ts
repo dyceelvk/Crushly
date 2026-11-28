@@ -47,6 +47,91 @@ export function activeIdAt(
 }
 
 /**
+ * The content-space boxes for a FlatList whose rows only know their own height.
+ *
+ * A row inside a FlatList cell reports `y: 0`, so the feed has to rebuild the
+ * offsets. The old rebuild started at zero and added heights alone; it ignored
+ * the list's top padding, the sticky header, and the `gap` between cells. That
+ * made the focus line drift further from the real picture with every card, and
+ * the drift was worst at the tail of the feed — exactly where playback glitched.
+ */
+export type FeedLayout = {
+  /** `contentContainerStyle.paddingTop`. */
+  topPadding?: number;
+  /** Measured height of `ListHeaderComponent`. */
+  headerHeight?: number;
+  /** `contentContainerStyle.gap` between header, rows and footer. */
+  gap?: number;
+};
+
+export function buildCardBoxes(
+  heights: Map<number, number>,
+  ids: Map<number, number>,
+  layout: FeedLayout = {},
+): CardBox[] {
+  const indices = [...heights.keys()].sort((a, b) => a - b);
+  if (indices.length === 0) return [];
+  const values = [...heights.values()].filter((h) => h > 0);
+  const fallback = values.length ? values.reduce((a, b) => a + b, 0) / values.length : 420;
+  const gap = layout.gap ?? 0;
+  const out: CardBox[] = [];
+  let y = (layout.topPadding ?? 0) + (layout.headerHeight ?? 0) + gap;
+  const last = indices[indices.length - 1];
+  for (let i = 0; i <= last; i += 1) {
+    const height = heights.get(i) ?? fallback;
+    const id = ids.get(i);
+    if (id !== undefined && height > 0) out.push({ id, y, height });
+    y += height + gap;
+  }
+  return out;
+}
+
+/**
+ * Keep recycled row maps aligned with the current data order.
+ *
+ * FlatList reuses cells. If a ranked feed refetches and the post at index 4
+ * changes, the old height at index 4 belongs to a different card and must not be
+ * reused. Returns true when anything changed so the caller can recompute focus.
+ */
+export function syncFeedMaps(
+  heights: Map<number, number>,
+  ids: Map<number, number>,
+  next: Array<number | null>,
+): boolean {
+  let changed = false;
+  for (let i = 0; i < next.length; i += 1) {
+    const id = next[i];
+    const previous = ids.get(i);
+    if (id === null) {
+      if (previous !== undefined) {
+        ids.delete(i);
+        changed = true;
+      }
+      continue;
+    }
+    if (previous !== id) {
+      ids.set(i, id);
+      heights.delete(i);
+      changed = true;
+    }
+  }
+  for (const key of [...ids.keys()]) {
+    if (key >= next.length) {
+      ids.delete(key);
+      heights.delete(key);
+      changed = true;
+    }
+  }
+  for (const key of [...heights.keys()]) {
+    if (key >= next.length) {
+      heights.delete(key);
+      changed = true;
+    }
+  }
+  return changed;
+}
+
+/**
  * Every card that is at least partly on screen.
  *
  * The focus line answers "what is the reader on"; this answers "what can the

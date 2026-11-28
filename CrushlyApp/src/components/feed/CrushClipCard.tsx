@@ -1,5 +1,5 @@
 import { FollowButton } from '../FollowButton';
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -44,7 +44,17 @@ import type { RootStackParamList } from '../../navigation/types';
  * Other actions such as picking and the full post are available in Flow: tapping the
  * picture opens the post, where the full rail lives.
  */
-export function CrushClipCard({ post, active, suggest }: { post: Post; active: boolean; suggest?: string | null }) {
+export function CrushClipCard({
+  post,
+  active,
+  suggest,
+  onDismissSuggest,
+}: {
+  post: Post;
+  active: boolean;
+  suggest?: string | null;
+  onDismissSuggest?: (term: string) => void;
+}) {
   useTrackPostView(post.id, active, post.mine);
   const { colors } = useTheme();
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
@@ -74,26 +84,41 @@ export function CrushClipCard({ post, active, suggest }: { post: Post; active: b
           above the picture. It is a door into Search, not a caption. */}
       {suggest ? (
         <View style={{ position: 'absolute', top: 12, left: 0, right: 0, zIndex: 20, alignItems: 'center' }} pointerEvents="box-none">
-          <Pressable
-            onPress={() => navigation.navigate('Search', { q: suggest })}
-            accessibilityRole="button"
-            accessibilityLabel={`Search for ${suggest}`}
+          <View
             style={{
-              flexDirection: 'row', alignItems: 'center', gap: 6,
-              paddingHorizontal: 13, paddingVertical: 7, borderRadius: 999,
+              flexDirection: 'row', alignItems: 'center', gap: 2,
+              paddingLeft: 13, paddingRight: 4, paddingVertical: 4, borderRadius: 999,
               backgroundColor: 'rgba(12,12,16,0.62)', borderWidth: 1,
-              borderColor: 'rgba(255,255,255,0.24)', maxWidth: 260,
+              borderColor: 'rgba(255,255,255,0.24)', maxWidth: 280,
               /* One soft shadow — depth without the heavy blur that costs
                  frames mid-scroll. */
               shadowColor: '#000', shadowOpacity: 0.3, shadowRadius: 8,
               shadowOffset: { width: 0, height: 3 }, elevation: 3,
             }}
           >
-            <Ionicons name="search" size={13} color="#FFFFFF" />
-            <Txt variant="caption" color="#FFFFFF" numberOfLines={1}>
-              Search: {suggest}
-            </Txt>
-          </Pressable>
+            <Pressable
+              onPress={() => navigation.navigate('Search', { q: suggest })}
+              accessibilityRole="button"
+              accessibilityLabel={`Search for ${suggest}`}
+              style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1, paddingVertical: 3 }}
+            >
+              <Ionicons name="search" size={13} color="#FFFFFF" />
+              <Txt variant="caption" color="#FFFFFF" numberOfLines={1}>
+                Search: {suggest}
+              </Txt>
+            </Pressable>
+            {onDismissSuggest ? (
+              <Pressable
+                onPress={() => onDismissSuggest(suggest)}
+                accessibilityRole="button"
+                accessibilityLabel={`Dismiss suggestion ${suggest}`}
+                hitSlop={8}
+                style={{ width: 26, height: 26, borderRadius: 13, alignItems: 'center', justifyContent: 'center' }}
+              >
+                <Ionicons name="close" size={14} color="rgba(255,255,255,0.82)" />
+              </Pressable>
+            ) : null}
+          </View>
         </View>
       ) : null}
       <Pressable
