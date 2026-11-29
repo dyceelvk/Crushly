@@ -1,5 +1,6 @@
 import React from 'react';
-import { Pressable, View } from 'react-native';
+import { Platform, Pressable, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
 import { Screen } from './Layout';
 import { Glow } from './Ambient';
@@ -7,6 +8,7 @@ import { IconButton } from './IconButton';
 import { Logo } from './Logo';
 import { Txt } from './Txt';
 import { useTheme } from '../theme/ThemeProvider';
+import { captchaEnabled } from '../lib/captcha';
 import { HIT, rhythm, space, stroke } from '../theme/tokens';
 
 type Props = {
@@ -59,6 +61,20 @@ export function AuthScaffold({ title, lede, eyebrow, children, cta, footnote, on
           <>
             {footnote ? <View style={{ marginBottom: space.sm }}>{footnote}</View> : null}
             {cta}
+            {/* The bot check belongs to the screen, low and quiet — below the
+                reset link and the footnotes, not a popup floating over the form.
+                On web the Turnstile widget mounts into this slot when Cloudflare
+                needs a person; the "Protected by Cloudflare" line sits under it. */}
+            <View
+              ref={Platform.OS === 'web' ? (node: any) => { if (node) node.id = 'holupp-captcha-slot'; } : undefined}
+              style={{ alignItems: 'center', marginTop: space.sm }}
+            />
+            {captchaEnabled() ? (
+              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, marginTop: space.xs }}>
+                <Ionicons name="shield-checkmark-outline" size={12} color={colors.textMuted} />
+                <Txt variant="caption" color="textMuted">Protected by Cloudflare</Txt>
+              </View>
+            ) : null}
           </>
         ) : undefined
       }

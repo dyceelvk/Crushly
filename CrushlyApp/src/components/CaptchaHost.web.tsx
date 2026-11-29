@@ -69,9 +69,12 @@ export function CaptchaHost() {
   useEffect(() => {
     if (!captchaEnabled()) return undefined;
 
+    // Fallback only. The widget prefers the auth screen's own slot (low on the
+    // page, below the reset link); this fixed host sits near the foot, never
+    // dead-centre over the form the way the old popup did.
     const host = document.createElement('div');
     host.setAttribute('data-holupp-captcha', '');
-    host.style.cssText = 'position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:2147483647;border-radius:8px;overflow:hidden;';
+    host.style.cssText = 'position:fixed;left:50%;bottom:120px;transform:translateX(-50%);z-index:2147483647;border-radius:8px;overflow:hidden;';
     document.body.appendChild(host);
 
     let widgetId: string | null = null;
@@ -107,7 +110,10 @@ export function CaptchaHost() {
         };
 
         try {
-          widgetId = api.render(host, {
+          // Mount into the auth screen's slot when it is on screen, so the check
+          // sits in the page below the form; otherwise the low fixed fallback.
+          const target = (document.getElementById('holupp-captcha-slot') as HTMLElement | null) ?? host;
+          widgetId = api.render(target, {
             sitekey: captchaSiteKey(),
             // The options live in lib/captcha.ts next to the reason each exists:
             // the old `size: 'invisible'` is rejected by the current widget

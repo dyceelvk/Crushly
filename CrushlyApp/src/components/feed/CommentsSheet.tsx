@@ -7,6 +7,7 @@ import {
   Platform,
   Pressable,
   ScrollView,
+  Share,
   StyleSheet,
   TextInput,
   View,
@@ -25,6 +26,8 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { Image } from 'react-native';
 import { STICKERS, stickerBody, stickerSource } from '../../lib/stickers';
 import { DeleteSheet } from '../DeleteSheet';
+import { ActionSheet, type SheetAction } from '../BottomSheet';
+import { useMemberActions } from '../../state/memberActions';
 import { useProfileTap } from '../../lib/useProfileTap';
 import {
   useCommentOnPost,
@@ -124,6 +127,7 @@ export function CommentsSheet({
   const send = useCommentOnPost(postId ?? 0);
   const reactToComment = useReactToComment(postId ?? 0);
   const removeComment = useDeletePostComment(postId ?? 0);
+  const memberActions = useMemberActions();
 
   const [tab, setTab] = useState<Tab>('comments');
   const tabSwipe = useSwipeTabs({ options: ['comments', 'likes'] as const, value: tab, onChange: setTab, width });
@@ -133,6 +137,8 @@ export function CommentsSheet({
   const [emojiOpen, setEmojiOpen] = useState(false);
   const [sending, setSending] = useState(false);
   const [doomed, setDoomed] = useState<PostComment | null>(null);
+  /* Hold a comment and a sheet slides up: Reply, Copy, Share, Delete, Flag. */
+  const [menuFor, setMenuFor] = useState<PostComment | null>(null);
   /* Replies fold under their comment until asked for — "View N replies", the
      way the reference keeps a long thread from swallowing the conversation. */
   const [openThreads, setOpenThreads] = useState<Record<number, boolean>>({});
@@ -146,6 +152,7 @@ export function CommentsSheet({
     setReplyTo(null);
     setEmojiOpen(false);
     setDoomed(null);
+    setMenuFor(null);
     setOpenThreads({});
     setTab('comments');
     Animated.timing(slide, { toValue: 1, duration: 240, useNativeDriver: native }).start();
@@ -242,11 +249,12 @@ export function CommentsSheet({
     return (
       <Pressable
         key={comment.id}
-        onLongPress={comment.mine && !comment.hidden ? () => setDoomed(comment) : undefined}
+        onLongPress={!comment.hidden ? () => setMenuFor(comment) : undefined}
         delayLongPress={420}
         accessibilityRole="button"
+        accessibilityHint={!comment.hidden ? 'Hold for reply, copy, share, delete and flag' : undefined}
         accessibilityLabel={
-          comment.mine && !comment.hidden ? 'Your comment. Hold to delete it.' : `Comment by ${comment.author.name}`
+          !comment.hidden ? `Comment by ${comment.author.name}. Hold for options.` : `Comment by ${comment.author.name}`
         }
         style={{
           flexDirection: 'row',
@@ -418,6 +426,60 @@ export function CommentsSheet({
 
   const commentCount = post.commentCount ?? comments.length;
   const likeCount = post.likeCount;
+
+  /* The hold menu. A comment is a thing you can answer, keep, pass on, remove
+     (when it is yours to remove) or flag — all from one slide-up sheet, the way
+     a Whisper bubble already works. Stickers carry no words to copy or share. */
+  const isSticker = menuFor ? !!stickerSource(menuFor.body) : false;
+  const commentMenu: SheetAction[] = menuFor
+    ? [
+        ...(canComment
+          ? [{ label: 'Reply', icon: <Ionicons name="arrow-undo-outline" size={20} color={colors.textSecondary} />, onPress: () => startReply(menuFor) }]
+          : []),
+        ...(!isSticker
+          ? [
+              {
+                label: 'Copy text',
+                icon: <Ionicons name="copy-outline" size={20} color={colors.textSecondary} />,
+                immediateOnWeb: true,
+                onPress: () => {
+                  void (async () => {
+                    try {
+                      const Clipboard = await import('expo-clipboard');
+                      await Clipboard.setStringAsync(menuFor.body);
+                      toast({ kind: 'success', title: 'Copied', message: 'The comment is on your clipboard.' });
+                    } catch {
+                      toast({ kind: 'error', title: 'Couldn’t copy', message: 'Try again.' });
+                    }
+                  })();
+                },
+              },
+              {
+                label: 'Share',
+                icon: <Ionicons name="share-outline" size={20} color={colors.textSecondary} />,
+                immediateOnWeb: true,
+                onPress: () => {
+                  void (async () => {
+                    const message = `“${menuFor.body}” — ${menuFor.author.name} on holUpp`;
+                    try {
+                      if (Platform.OS === 'web' && typeof navigator !== 'undefined' && navigator.share) await navigator.share({ text: message });
+                      else await Share.share({ message });
+                    } catch {
+                      /* dismissed */
+                    }
+                  })();
+                },
+              },
+            ]
+          : []),
+        ...(menuFor.canDelete || menuFor.mine
+          ? [{ label: 'Delete', icon: <Ionicons name="trash-outline" size={20} color={colors.danger} />, destructive: true, hint: 'The comment goes for everyone, replies included', onPress: () => setDoomed(menuFor) }]
+          : []),
+        ...(!menuFor.mine
+          ? [{ label: `Flag ${menuFor.author.name}`, icon: <Ionicons name="flag-outline" size={20} color={colors.danger} />, destructive: true, hint: 'Confidential — they won’t know', onPress: () => memberActions.openReport({ id: menuFor.author.id, name: menuFor.author.name, context: 'comment' }) }]
+          : []),
+      ]
+    : [];
 
   return (
     <>
@@ -662,6 +724,12 @@ export function CommentsSheet({
       </KeyboardAvoidingView>
       </View>
     </Modal>
+      <ActionSheet
+        visible={menuFor !== null}
+        onClose={() => setMenuFor(null)}
+        title={menuFor ? (menuFor.mine ? 'Your comment' : menuFor.author.name) : 'Comment'}
+        actions={commentMenu}
+      />
       <DeleteSheet
         visible={doomed !== null}
         detail="The comment goes for everyone, replies included."
