@@ -48,6 +48,7 @@ import {
 import type { Post, ReactionKind } from '../../api/types';
 import { REACTION_KINDS } from '../../api/types';
 import { EditedClip } from '../../components/EditedClip';
+import { SoundDisc } from '../../components/SoundDisc';
 import { Float } from '../../components/Float';
 import { mediaUrl } from '../../api/client';
 import { mediaSource } from '../../lib/mediaHost';
@@ -808,6 +809,11 @@ function PostViewerPage({ postId, navigation, active, fallback }: { postId: numb
         />
         <RailAction icon="arrow-redo-outline" label="Share this post" count="Share" onPress={() => setShareOpen(true)} />
       </View>
+
+      {/* The spinning record, below Share at the foot of the rail — TikTok's
+          place for the sound. It turns while the clip plays and opens the sound
+          page on tap. Flow only; the Crush feed card carries no disc. */}
+      <SoundDisc sound={post.sound} playing={playing} size={46} right={gutter} bottom={insets.bottom + 78} />
 
       {/* -------------------------------------------------------- the caption */}
       <View
