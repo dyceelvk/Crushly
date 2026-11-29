@@ -28,6 +28,10 @@ import {
   toLiveEdit,
   looksNeutral,
   editFromLive,
+  animate,
+  smoothstep,
+  easeOutCubic,
+  easeOutBack,
 } from './videoEdit';
 
 const d = 60;
@@ -404,4 +408,53 @@ test('the six knobs travel with the clip, so a grade set on a phone posts', () =
   assert.equal(back?.look.vignette, 0.3);
   assert.equal(back?.look.grain, 0.2);
   assert.ok(live);
+});
+
+test('smoothstep eases in and out and clamps its input', () => {
+  assert.equal(smoothstep(0), 0);
+  assert.equal(smoothstep(1), 1);
+  assert.equal(smoothstep(0.5), 0.5);
+  assert.equal(smoothstep(-0.4), 0);
+  assert.equal(smoothstep(1.4), 1);
+  // Eased, not linear: below the midpoint it lags a straight line.
+  assert.ok(smoothstep(0.25) < 0.25);
+  assert.ok(smoothstep(0.75) > 0.75);
+});
+
+test('easeOutCubic starts fast and settles at 1', () => {
+  assert.equal(easeOutCubic(0), 0);
+  assert.equal(easeOutCubic(1), 1);
+  assert.ok(easeOutCubic(0.5) > 0.5);
+});
+
+test('easeOutBack overshoots past 1 mid-curve then settles exactly at 1', () => {
+  assert.ok(Math.abs(easeOutBack(0)) < 1e-9);
+  assert.equal(easeOutBack(1), 1);
+  assert.ok(easeOutBack(0.7) > 1);
+});
+
+test('animate none is fully present for the whole life', () => {
+  for (const p of [0, 0.2, 0.5, 0.9, 1]) {
+    assert.deepEqual(animate('none', p), { opacity: 1, scale: 1, translateY: 0 });
+  }
+});
+
+test('animated captions fade in and out at the edges of their life', () => {
+  for (const kind of ['fade', 'pop', 'slide'] as const) {
+    assert.equal(animate(kind, 0).opacity, 0);
+    assert.equal(animate(kind, 1).opacity, 0);
+    assert.equal(animate(kind, 0.5).opacity, 1);
+  }
+});
+
+test('pop settles at scale 1 and overshoots a hair on the way in', () => {
+  assert.equal(animate('pop', 0).scale, 0.86);
+  assert.equal(animate('pop', 0.5).scale, 1);
+  assert.ok(animate('pop', 0.126).scale > 1);
+});
+
+test('slide actually moves: translateY is non-zero at the edges and zero mid-life', () => {
+  assert.ok(animate('slide', 0).translateY > 0);
+  assert.equal(animate('slide', 0.5).translateY, 0);
+  assert.ok(animate('slide', 1).translateY > 0);
 });

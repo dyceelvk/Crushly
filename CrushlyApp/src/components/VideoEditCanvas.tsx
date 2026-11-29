@@ -95,9 +95,14 @@ export function VideoEditCanvas({
 }) {
   const frame = useRef<Frame>({ width: 0, height: 0 });
   const { captions, stickers } = overlaysAt(edit, clipTime);
-  const grade = gradeLayers(edit);
-  const crop = cropTransform(edit);
-  const css = cssFilterFor(edit);
+  // The grade, crop and web filter depend only on the edit, never on the
+  // playhead. Memoising them keeps their references stable across the ~60fps
+  // clipTime ticks, so the memoised picture and grade layers below bail out
+  // instead of re-rendering — and re-reconciling the SVG vignette — every frame.
+  // This is the change that takes the editor from "very laggy" to smooth.
+  const grade = useMemo(() => gradeLayers(edit), [edit]);
+  const crop = useMemo(() => cropTransform(edit), [edit]);
+  const css = useMemo(() => cssFilterFor(edit), [edit]);
 
   // On the web the browser grades the picture properly. On the phone we stack a
   // translucent colour over it instead — the only grading available without a
@@ -155,82 +160,12 @@ export function VideoEditCanvas({
     >
       {backdrop}
 
-      <VideoView
-        player={player}
-        // TextureView respects sibling stacking and clipping on Android, unlike
-        // a SurfaceView which can float over overlays and neighbouring views.
-        surfaceType="textureView"
-        style={videoStyle}
-        contentFit={fit ?? (edit.aspect === 'original' ? 'contain' : 'cover')}
-        nativeControls={false}
-        pointerEvents="none"
-      />
+      <CanvasVideo player={player} videoStyle={videoStyle} fit={fit} aspect={edit.aspect} />
 
-      {/* The grade. One veil per adjustment, in a fixed order, drawn over the
-          picture on every platform — which is why the phone and the browser
-          finally agree on what an edit looks like. */}
-      {grade.veils.map((veil, i) => (
-        <View
-          key={`veil-${i}`}
-          pointerEvents="none"
-          style={{
-            position: 'absolute',
-            top: 0,
-            left: 0,
-            right: 0,
-            bottom: 0,
-            backgroundColor: veil.color,
-            opacity: veil.opacity,
-          }}
-        />
-      ))}
-
-      {/* A ring of shadow. A gradient is the only honest way to draw one without
-          a colour pipeline: flat dark bands would look like a letterbox. */}
-      {grade.vignette > 0.01 && frame.current.width > 0 ? (
-        <Svg
-          pointerEvents="none"
-          width="100%"
-          height="100%"
-          viewBox={`0 0 ${Math.max(1, frame.current.width)} ${Math.max(1, frame.current.height)}`}
-          style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}
-        >
-          <Defs>
-            <RadialGradient id="vignette" cx="50%" cy="50%" r="72%">
-              <Stop offset="0.45" stopColor="#000000" stopOpacity="0" />
-              <Stop offset="1" stopColor="#000000" stopOpacity={String(grade.vignette)} />
-            </RadialGradient>
-          </Defs>
-          <Rect
-            x="0"
-            y="0"
-            width="100%"
-            height="100%"
-            fill="url(#vignette)"
-            opacity={grade.vignette * 0.85}
-          />
-        </Svg>
-      ) : null}
-
-      {/* Film grain: one small tile, repeated, so it costs a few hundred bytes
-          and no per-frame work. */}
-      {grade.grain > 0.01 ? (
-        <Image
-          source={{ uri: GRAIN_TILE }}
-          resizeMode="repeat"
-          accessible={false}
-          style={{
-            position: 'absolute',
-            top: 0,
-            left: 0,
-            right: 0,
-            bottom: 0,
-            width: '100%',
-            height: '100%',
-            opacity: grade.grain * 0.35,
-          }}
-        />
-      ) : null}
+      {/* The grade — veils, vignette and grain — is memoised on the edit and the
+          frame size, so it is drawn once and left alone while the playhead moves.
+          Only the captions below need per-frame work. */}
+      <GradeOverlay grade={grade} width={frame.current.width} height={frame.current.height} />
 
       {stickers.map((s) => (
         <Draggable
@@ -271,7 +206,7 @@ export function VideoEditCanvas({
             onMove={(nx, ny) => onMoveCaption?.(c.id, nx, ny)}
             beginDrag={beginDrag}
             render={() => (
-              <CaptionChip caption={c} opacity={a.opacity} scale={a.scale} frame={frame.current} surfaceDark={grade.veils.some((v: { color: string; opacity: number }) => inkLuminance(v.color) < 0.45 && v.opacity >= 0.15)} />
+              <CaptionChip caption={c} opacity={a.opacity} scale={a.scale} translateY={a.translateY} frame={frame.current} surfaceDark={grade.veils.some((v: { color: string; opacity: number }) => inkLuminance(v.color) < 0.45 && v.opacity >= 0.15)} />
             )}
           />
         );
@@ -280,16 +215,119 @@ export function VideoEditCanvas({
   );
 }
 
-function CaptionChip({
+/**
+ * The static grade: colour veils, a ring of shadow, film grain.
+ *
+ * Memoised because none of it depends on the playhead — only on the edit and the
+ * frame size. Before this, the SVG vignette and every veil were re-reconciled on
+ * every animation frame, which is what made the editor stutter. Now they are
+ * drawn once per edit and left alone while the clip plays.
+ */
+const GradeOverlay = React.memo(function GradeOverlay({
+  grade,
+  width,
+  height,
+}: {
+  grade: ReturnType<typeof gradeLayers>;
+  width: number;
+  height: number;
+}) {
+  return (
+    <>
+      {/* One veil per adjustment, in a fixed order, drawn over the picture on
+          every platform — which is why the phone and the browser finally agree
+          on what an edit looks like. */}
+      {grade.veils.map((veil, i) => (
+        <View
+          key={`veil-${i}`}
+          pointerEvents="none"
+          style={{
+            position: 'absolute', top: 0, left: 0, right: 0, bottom: 0,
+            backgroundColor: veil.color,
+            opacity: veil.opacity,
+          }}
+        />
+      ))}
+
+      {/* A ring of shadow. A gradient is the only honest way to draw one without
+          a colour pipeline: flat dark bands would look like a letterbox. */}
+      {grade.vignette > 0.01 && width > 0 ? (
+        <Svg
+          pointerEvents="none"
+          width="100%"
+          height="100%"
+          viewBox={`0 0 ${Math.max(1, width)} ${Math.max(1, height)}`}
+          style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}
+        >
+          <Defs>
+            <RadialGradient id="vignette" cx="50%" cy="50%" r="72%">
+              <Stop offset="0.45" stopColor="#000000" stopOpacity="0" />
+              <Stop offset="1" stopColor="#000000" stopOpacity={String(grade.vignette)} />
+            </RadialGradient>
+          </Defs>
+          <Rect x="0" y="0" width="100%" height="100%" fill="url(#vignette)" opacity={grade.vignette * 0.85} />
+        </Svg>
+      ) : null}
+
+      {/* Film grain: one small tile, repeated, so it costs a few hundred bytes
+          and no per-frame work. */}
+      {grade.grain > 0.01 ? (
+        <Image
+          source={{ uri: GRAIN_TILE }}
+          resizeMode="repeat"
+          accessible={false}
+          style={{
+            position: 'absolute', top: 0, left: 0, right: 0, bottom: 0,
+            width: '100%', height: '100%',
+            opacity: grade.grain * 0.35,
+          }}
+        />
+      ) : null}
+    </>
+  );
+});
+
+/**
+ * The picture itself. Memoised on the player, the (memoised) style and the fit,
+ * so a moving playhead never re-renders the video surface.
+ */
+const CanvasVideo = React.memo(function CanvasVideo({
+  player,
+  videoStyle,
+  fit,
+  aspect,
+}: {
+  player: VideoPlayer;
+  videoStyle: ViewStyle;
+  fit?: 'cover' | 'contain';
+  aspect: string;
+}) {
+  return (
+    <VideoView
+      player={player}
+      // TextureView respects sibling stacking and clipping on Android, unlike
+      // a SurfaceView which can float over overlays and neighbouring views.
+      surfaceType="textureView"
+      style={videoStyle}
+      contentFit={fit ?? (aspect === 'original' ? 'contain' : 'cover')}
+      nativeControls={false}
+      pointerEvents="none"
+    />
+  );
+});
+
+const CaptionChip = React.memo(function CaptionChip({
   surfaceDark = false,
   caption: c,
   opacity,
   scale,
+  translateY,
   frame,
 }: {
   caption: Caption;
   opacity: number;
   scale: number;
+  translateY: number;
   frame: Frame;
   /** True when the grade under the words is dark — the ink flips to read. */
   surfaceDark?: boolean;
@@ -301,12 +339,15 @@ function CaptionChip({
     <View
       style={{
         opacity,
-        transform: [{ scale }],
+        // The slide animation finally moves: translateY is a fraction of the
+        // frame, turned into pixels here. It was computed but never applied, so
+        // "slide" used to only fade.
+        transform: [{ scale }, { translateY: translateY * (frame.height || 300) }],
         maxWidth: '88%',
-        backgroundColor: plate ? 'rgba(0,0,0,0.55)' : undefined,
-        borderRadius: plate ? 8 : undefined,
-        paddingHorizontal: plate ? 10 : 0,
-        paddingVertical: plate ? 5 : 0,
+        backgroundColor: plate ? 'rgba(0,0,0,0.6)' : undefined,
+        borderRadius: plate ? 10 : undefined,
+        paddingHorizontal: plate ? 12 : 0,
+        paddingVertical: plate ? 6 : 0,
       }}
     >
       <Txt
@@ -316,21 +357,19 @@ function CaptionChip({
           color: ink,
           fontWeight: c.bold ? '800' : '500',
           textAlign: 'center',
-          // The outline is four offset shadows: RN has no text stroke, and this
-          // is how every sticker-style caption on mobile is drawn anyway.
-          textShadowColor: c.style === 'outline' ? 'rgba(0,0,0,0.9)' : 'rgba(0,0,0,0.55)',
-          textShadowRadius: c.style === 'outline' ? 0.5 : 5,
-          textShadowOffset:
-            c.style === 'outline'
-              ? { width: Math.max(1, fontSize * 0.06), height: 0 }
-              : { width: 0, height: 1 },
+          // A centred soft halo reads as a clean stroke on any background —
+          // crisper than the old single right-offset shadow, and still one
+          // shadow, so it costs nothing extra per frame.
+          textShadowColor: c.style === 'outline' ? 'rgba(0,0,0,0.9)' : 'rgba(0,0,0,0.6)',
+          textShadowRadius: c.style === 'outline' ? Math.max(2, fontSize * 0.1) : Math.max(2, fontSize * 0.06),
+          textShadowOffset: c.style === 'outline' ? { width: 0, height: 0 } : { width: 0, height: 1 },
         }}
       >
         {c.text || 'Your words here'}
       </Txt>
     </View>
   );
-}
+});
 
 /**
  * A positioned, optionally draggable overlay. Dragging is written by hand

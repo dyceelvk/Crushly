@@ -577,24 +577,54 @@ export function overlayProgress(o: { start: number; end: number }, clipTime: num
   return clamp((clipTime - o.start) / span, 0, 1);
 }
 
-/** Opacity and scale for an animated overlay at a point in its life. */
+/**
+ * Easing curves for overlay motion.
+ *
+ * Linear ramps read as mechanical — the caption snaps in at a constant speed
+ * and stops dead. These curves give the entrance a fast start that settles
+ * gently, and the exit a soft acceleration away, which is the difference
+ * between "a label appeared" and "a title arrived". They are pure and exported
+ * so the motion is asserted in tests rather than eyeballed.
+ */
+export function smoothstep(t: number): number {
+  const x = clamp(t, 0, 1);
+  return x * x * (3 - 2 * x);
+}
+
+export function easeOutCubic(t: number): number {
+  const x = clamp(t, 0, 1);
+  return 1 - Math.pow(1 - x, 3);
+}
+
+/** A slight overshoot that settles exactly at 1 — a lively, premium pop. */
+export function easeOutBack(t: number): number {
+  const x = clamp(t, 0, 1);
+  const c1 = 1.70158;
+  const c3 = c1 + 1;
+  return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2);
+}
+
+/** Opacity, scale and slide for an animated overlay at a point in its life. */
 export function animate(
   animation: CaptionAnimation,
   progress: number,
 ): { opacity: number; scale: number; translateY: number } {
-  const IN = 0.16;
-  const OUT = 0.16;
+  const IN = 0.18;
+  const OUT = 0.18;
   const inA = Math.min(1, progress / IN);
   const outA = Math.min(1, (1 - progress) / OUT);
   const edge = Math.min(inA, outA);
+  const eased = smoothstep(edge);
 
   switch (animation) {
     case 'fade':
-      return { opacity: edge, scale: 1, translateY: 0 };
+      return { opacity: eased, scale: 1, translateY: 0 };
     case 'pop':
-      return { opacity: edge, scale: 0.82 + 0.18 * edge, translateY: 0 };
+      // easeOutBack overshoots a hair past 1 mid-entrance, then settles — the
+      // 0.14 multiplier keeps it tasteful rather than bouncy.
+      return { opacity: eased, scale: 0.86 + 0.14 * easeOutBack(edge), translateY: 0 };
     case 'slide':
-      return { opacity: edge, scale: 1, translateY: (1 - edge) * 0.06 };
+      return { opacity: eased, scale: 1, translateY: (1 - easeOutCubic(edge)) * 0.06 };
     case 'none':
     default:
       return { opacity: 1, scale: 1, translateY: 0 };
