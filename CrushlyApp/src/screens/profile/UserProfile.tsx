@@ -3,7 +3,7 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tansta
 import { spaceRelationshipStats, spaceRelationshipPeople, setAddUpListVisibility, setFollowSettings, publicFlow, type AddUpListVisibility } from '../../api/service';
 import { formatCount } from '../../lib/counts';
 import { SpaceNavigation } from '../../navigation/SpaceNavigation';
-import { ActivityIndicator, Modal, NativeScrollEvent, NativeSyntheticEvent, Platform, Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, Linking, Modal, NativeScrollEvent, NativeSyntheticEvent, Platform, Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
@@ -112,6 +112,13 @@ function asFullProfile(me: Me, moments: MomentSummary[]): FullProfile {
 
 /** Diameter of the round face that sits on the cover. */
 const FACE = 84;
+
+/** The link a member put in their bio — the first http(s) URL they wrote. This is
+    their own link (a site, a shop, a page), not the HolUpp Space URL. */
+function bioLinkOf(bio: string): string | null {
+  const m = /(https?:\/\/[^\s<>"']+)/i.exec(bio ?? '');
+  return m ? m[1].replace(/[).,]+$/, '') : null;
+}
 
 /**
  * Whose Moments have been opened from their picture this session.
@@ -572,7 +579,7 @@ export function SpaceScreen({
             </View>
           ) : null}
 
-          {(p.city || p.username) ? (
+          {(p.city || bioLinkOf(p.bio)) ? (
             <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 12, marginTop: 6 }}>
               {p.city ? (
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
@@ -580,10 +587,15 @@ export function SpaceScreen({
                   <Txt variant="caption" color="textSecondary">{p.city}</Txt>
                 </View>
               ) : null}
-              {p.username ? (
-                <Pressable onPress={copyPublic} accessibilityRole="link" accessibilityLabel="Copy your Space link" style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+              {bioLinkOf(p.bio) ? (
+                <Pressable
+                  onPress={() => { const l = bioLinkOf(p.bio); if (l) void Linking.openURL(l); }}
+                  accessibilityRole="link"
+                  accessibilityLabel="Open the link in this bio"
+                  style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}
+                >
                   <Ionicons name="link-outline" size={13} color={colors.primary} />
-                  <Txt variant="caption" color="primary">holupp.net/u/{p.username}</Txt>
+                  <Txt variant="caption" color="primary" numberOfLines={1}>{bioLinkOf(p.bio)!.replace(/^https?:\/\//i, '')}</Txt>
                 </Pressable>
               ) : null}
             </View>

@@ -135,6 +135,7 @@ export function EditedClip({
   accessibilityLabel,
   cornerControl,
   holdToSpeed = false,
+  progressLineBottom = null,
 }: {
   /**
    * The clip. A plain URL for a local file, or `{ uri, headers }` for anything
@@ -213,6 +214,12 @@ export function EditedClip({
    * the frame you are watching.
    */
   holdToSpeed?: boolean;
+  /**
+   * Draw the thin playback-progress line this many points above the frame's
+   * bottom edge. The Flow keeps it always, sitting just above whatever dock is
+   * at the foot, so the reader can see how far into the clip they are.
+   */
+  progressLineBottom?: number | null;
 }) {
   const look = live?.look ?? NEUTRAL_LOOK;
   const { reduceMotion } = useTheme();
@@ -543,6 +550,21 @@ export function EditedClip({
       />
 
       {cornerControl}
+      {/* The playback-progress line, always on in Flow, just above the foot dock. */}
+      {progressLineBottom != null ? (
+        <View
+          pointerEvents="none"
+          style={{ position: 'absolute', left: 0, right: 0, bottom: progressLineBottom, height: 2, backgroundColor: 'rgba(255,255,255,0.22)' }}
+        >
+          <View
+            style={{
+              height: 2,
+              backgroundColor: '#FFFFFF',
+              width: `${Math.min(100, Math.max(0, ((player?.duration ?? 0) > 0 ? (clipTime / (player?.duration ?? 1)) : 0) * 100))}%`,
+            }}
+          />
+        </View>
+      ) : null}
       {controls ? (
         <PlayPauseFlash
           playing={playing}

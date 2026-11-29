@@ -1,4 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { followMember, followStatus, unfollowMember } from '../../api/service';
 import {
   ActivityIndicator,
   Platform,
@@ -51,7 +53,6 @@ import type { Post, ReactionKind } from '../../api/types';
 import { REACTION_KINDS } from '../../api/types';
 import { EditedClip } from '../../components/EditedClip';
 import { SoundDisc } from '../../components/SoundDisc';
-import { FILTERS } from '../../lib/videoEdit';
 import { Float } from '../../components/Float';
 import { mediaUrl } from '../../api/client';
 import { mediaSource } from '../../lib/mediaHost';
@@ -127,7 +128,6 @@ const REACTION_NAME: Record<ReactionKind, string> = {
 /** A real vertical pager: neighbouring pages can load while the active clip plays. */
 export function PostViewerScreen({ route, navigation }: ScreenProps<'PostViewer'>) {
   const initialId = route.params.postId;
-  const searchQuery = route.params.q?.trim() ?? '';
   const flow = useRankedFlow();
   const { height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
@@ -474,28 +474,10 @@ export function PostViewerScreen({ route, navigation }: ScreenProps<'PostViewer'
     viewabilityConfig={viewabilityConfig}
     renderItem={({ item }) => <View style={{ height }}><PostViewerPage postId={item} navigation={navigation} active={focused && activeId === item} fallback={byId.get(item)} suggest={suggestionGate.termFor(item)} onDismissSuggest={suggestionGate.dismiss} /></View>}
     />
-    {/* Opened from Search, the player keeps the query up top — TikTok's
-        search-result header: back, the words you came for, and the door back. */}
-    {searchQuery ? (
-      <View style={{ position: 'absolute', top: insets.top + space.sm, left: gutter, right: gutter, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-        <IconButton icon="arrow-back" label="Back" onPress={() => navigation.goBack()} />
-        <Pressable
-          onPress={() => navigation.navigate('Search', { q: searchQuery })}
-          accessibilityRole="button"
-          accessibilityLabel={`Search HolUpp for ${searchQuery}`}
-          style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, height: 42, paddingHorizontal: 14, borderRadius: 999, backgroundColor: 'rgba(16,16,20,0.72)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.28)' }}
-        >
-          <Ionicons name="search" size={16} color="#FFFFFF" />
-          <Txt variant="small" color="#FFFFFF" numberOfLines={1} style={{ flex: 1 }}>{searchQuery}</Txt>
-          <View style={{ width: 1, height: 18, backgroundColor: 'rgba(255,255,255,0.25)' }} />
-          <Txt variant="smallStrong" color="#FFFFFF">Search</Txt>
-        </Pressable>
-      </View>
-    ) : null}
   </View>;
 }
 
-function PostViewerPage({ postId, navigation, active, fallback, suggest, onDismissSuggest }: { postId: number; navigation: ScreenProps<'PostViewer'>['navigation']; active: boolean; fallback?: Post; suggest?: string | null; onDismissSuggest?: (term: string) => void }) {
+export function PostViewerPage({ postId, navigation, active, fallback, suggest, onDismissSuggest }: { postId: number; navigation: ScreenProps<'PostViewer'>['navigation']; active: boolean; fallback?: Post; suggest?: string | null; onDismissSuggest?: (term: string) => void }) {
   const openProfile = useProfileTap();
   const insets = useSafeAreaInsets();
   const { contentWidth, gutter } = useLayout();
@@ -669,8 +651,10 @@ function PostViewerPage({ postId, navigation, active, fallback, suggest, onDismi
   const topKinds = REACTION_KINDS.filter((k) => (kinds[k] ?? 0) > 0).slice(0, 3);
   const body = post.body ?? '';
   const needsReadMore = body.length > 140;
-  const filterId = post.edit?.look.filter;
-  const effect = filterId && filterId !== 'none' ? FILTERS[filterId]?.label : null;
+  /* The foot of the page. With a suggestion, the Search bar owns the very bottom
+     and the progress line sits just above it. Without one, everything collapses
+     down to cover that space — but never into the phone's navigation bar. */
+  const lineBottom = suggest ? insets.bottom + 52 : insets.bottom + 6;
 
   return (
     <View style={{ flex: 1, backgroundColor: '#05060f' }}>
@@ -706,6 +690,7 @@ function PostViewerPage({ postId, navigation, active, fallback, suggest, onDismi
               /* Hold the right of the picture to run it at 2×; the rest of the
                  stage keeps its hold-to-pause, and a double tap still crushes. */
               holdToSpeed
+              progressLineBottom={lineBottom}
               onDoubleTap={() => void reactWith('crush')}
               style={{ width: '100%', height: '100%' }}
               accessibilityLabel={`Video by ${authorName}`}
@@ -785,6 +770,9 @@ function PostViewerPage({ postId, navigation, active, fallback, suggest, onDismi
             sending it to somebody, reporting it and deleting it all live here.
             Delete used to be the only thing in this corner, which meant the one
             destructive action in the app was also the easiest one to hit. */}
+        {!post.mine && post.author.crush?.mutual ? (
+          <IconButton icon="send" label="Whisper this person" variant="glass" onPress={whisper} />
+        ) : null}
         <IconButton icon="ellipsis-horizontal" label="More for this post" variant="glass" onPress={() => setMoreOpen(true)} />
       </View>
 
@@ -793,19 +781,16 @@ function PostViewerPage({ postId, navigation, active, fallback, suggest, onDismi
         style={{
           position: 'absolute',
           right: gutter,
-          bottom: insets.bottom + 132,
+          bottom: lineBottom + 64,
           alignItems: 'center',
           gap: space.lg,
           maxWidth: Math.min(contentWidth, 420) / 2,
         }}
       >
-        {/*
-          The same control as the feed, the text post and a comment: holUpp's
-          mark in outline before you touch it, filled once you have, and a hold
-          that floats the seven faces beside the button. This rail used to open a
-          bottom sheet — a panel sliding up over the video you were watching —
-          which is the one place a reaction sheet should never be.
-        */}
+        {/* The author's face with a Add Up badge, the way a reel carries it at
+            the head of the rail. Tapping the face opens the Space; the badge
+            adds them up. */}
+        {!post.mine ? <RailAvatar author={post.author} onOpen={() => openProfile(post.author.id)} /> : null}
         <View style={{ alignItems: 'center', gap: 4 }}>
           <ReactionButton
             myReaction={(post.myReaction ?? (post.liked ? 'crush' : null)) as ReactionKind | null}
@@ -818,6 +803,14 @@ function PostViewerPage({ postId, navigation, active, fallback, suggest, onDismi
           </Txt>
         </View>
         <RailAction
+          icon="chatbubble-ellipses-outline"
+          label="Open comments"
+          count={post.commentCount ? formatCount(post.commentCount) : 'Add 1st'}
+          spoken={post.commentCount ? spokenCount(post.commentCount, 'comment') : 'Be the first to comment'}
+          onPress={() => setCommentsOpen(true)}
+        />
+        <RailAction icon="arrow-redo-outline" label="Share this post" count="Share" onPress={() => setShareOpen(true)} />
+        <RailAction
           icon={post.reposted ? 'repeat' : 'repeat-outline'}
           tint={post.reposted ? colors.primary : '#FFFFFF'}
           label={post.reposted ? 'Undo Repost' : 'Repost this post'}
@@ -827,26 +820,17 @@ function PostViewerPage({ postId, navigation, active, fallback, suggest, onDismi
           onPress={() => void toggleRepost()}
         />
         <RailAction
-          icon="chatbubble-ellipses-outline"
-          label="Open comments"
-          count={post.commentCount ? formatCount(post.commentCount) : 'Add 1st'}
-          spoken={post.commentCount ? spokenCount(post.commentCount, 'comment') : 'Be the first to comment'}
-          onPress={() => setCommentsOpen(true)}
-        />
-        <RailAction
           icon={post.saved ? 'bookmark' : 'bookmark-outline'}
           tint={post.saved ? colors.primary : '#FFFFFF'}
           label={post.saved ? 'Remove this Pick' : 'Pick this post'}
           count={post.saved ? 'Picked' : 'Pick'}
           onPress={toggleKeep}
         />
-        <RailAction icon="arrow-redo-outline" label="Share this post" count="Share" onPress={() => setShareOpen(true)} />
       </View>
 
-      {/* The spinning record, below Share at the foot of the rail — TikTok's
-          place for the sound. It turns while the clip plays and opens the sound
-          page on tap. Flow only; the Crush feed card carries no disc. */}
-      <SoundDisc sound={post.sound} playing={playing} size={46} right={gutter} bottom={insets.bottom + 78} />
+      {/* The spinning record, below the rail at the right corner — TikTok's place
+          for the sound. Flow only; the Crush feed carries no disc. */}
+      <SoundDisc sound={post.sound} playing={playing} size={46} right={gutter} bottom={lineBottom + 8} />
 
       {/* -------------------------------------------------------- the caption */}
       <View
@@ -854,17 +838,11 @@ function PostViewerPage({ postId, navigation, active, fallback, suggest, onDismi
           position: 'absolute',
           left: gutter,
           right: gutter + 76,
-          bottom: insets.bottom + 92,
+          bottom: lineBottom + 8,
         }}
       >
         <RepostAttribution post={post} dark onOpen={post.repostedBy ? () => openProfile(post.repostedBy!.id) : undefined} />
         <PostViews post={post} light />
-        {effect ? (
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', marginBottom: 8, paddingHorizontal: 9, paddingVertical: 5, borderRadius: 8, backgroundColor: 'rgba(20,20,24,0.6)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.16)' }}>
-            <Ionicons name="sparkles" size={13} color={colors.gold} />
-            <Txt variant="caption" color="#FFFFFF">Effect · {effect}</Txt>
-          </View>
-        ) : null}
         <Pressable
           onPress={() => openProfile(post.author.id)}
           accessibilityRole="button"
@@ -968,52 +946,17 @@ function PostViewerPage({ postId, navigation, active, fallback, suggest, onDismi
           the typing field used to hold sits the search-suggestion chip — the same
           pill TikTok puts at the foot of a reel. When there is nothing to suggest
           (and no Whisper to offer) the dock simply is not there: no empty box. */}
-      {(suggest || (!post.mine && post.author.crush?.mutual)) ? (
-        <View
-          style={{
-            position: 'absolute',
-            left: gutter,
-            right: gutter,
-            bottom: insets.bottom + space.xs,
-            flexDirection: 'row',
-            alignItems: 'center',
-            gap: 8,
-          }}
+      {suggest ? (
+        <Pressable
+          onPress={() => navigation.navigate('Search', { q: suggest })}
+          accessibilityRole="button"
+          accessibilityLabel={`Search HolUpp for ${suggest}`}
+          style={{ position: 'absolute', left: gutter, right: gutter, bottom: insets.bottom + 6, flexDirection: 'row', alignItems: 'center', gap: 8, height: 44, paddingHorizontal: 14, borderRadius: 999, backgroundColor: 'rgba(16,16,20,0.82)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.2)' }}
         >
-          {suggest ? (
-            <Pressable
-              onPress={() => navigation.navigate('Search', { q: suggest })}
-              accessibilityRole="button"
-              accessibilityLabel={`Search HolUpp for ${suggest}`}
-              style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, height: 46, paddingHorizontal: 14, borderRadius: 999, backgroundColor: 'rgba(16,16,20,0.72)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.2)' }}
-            >
-              <Ionicons name="search" size={15} color="#FFFFFF" />
-              <Txt variant="small" color="#FFFFFF" numberOfLines={1} style={{ flex: 1 }}>Search · {suggest}</Txt>
-              <Ionicons name="chevron-forward" size={15} color="rgba(255,255,255,0.7)" />
-            </Pressable>
-          ) : <View style={{ flex: 1 }} />}
-          {!post.mine && post.author.crush?.mutual ? (
-            <Pressable
-              onPress={whisper}
-              accessibilityRole="button"
-              accessibilityLabel="Whisper this person"
-              style={{
-                flexDirection: 'row',
-                alignItems: 'center',
-                gap: 6,
-                paddingHorizontal: 14,
-                height: 38,
-                borderRadius: radius.md,
-                backgroundColor: colors.gold,
-              }}
-            >
-              <Ionicons name="send" size={14} color={colors.onGold} />
-              <Txt variant="bodyStrong" style={{ color: colors.onGold }}>
-                Whisper
-              </Txt>
-            </Pressable>
-          ) : null}
-        </View>
+          <Ionicons name="search" size={15} color="#FFFFFF" />
+          <Txt variant="small" color="#FFFFFF" numberOfLines={1} style={{ flex: 1 }}>Search · {suggest}</Txt>
+          <Ionicons name="chevron-forward" size={15} color="rgba(255,255,255,0.7)" />
+        </Pressable>
       ) : null}
 
       {/* ------------------------------------------------- reaction picker */}
@@ -1185,6 +1128,41 @@ function SheetRow({
         ) : null}
       </View>
     </Pressable>
+  );
+}
+
+/** The author's face at the head of the rail, with a Add Up badge beneath it —
+    the way a reel carries the person. The face opens the Space; the badge adds
+    them up, and disappears once they are added. */
+function RailAvatar({ author, onOpen }: { author: Post['author']; onOpen: () => void }) {
+  const me = useMe();
+  const qc = useQueryClient();
+  const toast = useToast();
+  const stats = useQuery({ queryKey: ['holup-follow-status', me.data?.id, author.id], queryFn: () => followStatus(author.id), enabled: !!me.data?.id && me.data.id !== author.id, staleTime: 20_000 });
+  const following = !!stats.data;
+  const change = useMutation({
+    mutationFn: async () => (following ? (await unfollowMember(author.id), null) : await followMember(author.id)),
+    onSuccess: () => { void qc.invalidateQueries({ queryKey: ['holup-follow-status'] }); },
+    onError: (e) => toast({ kind: 'error', title: 'Couldn’t add up', message: (e as Error).message }),
+  });
+  return (
+    <View style={{ alignItems: 'center', marginBottom: 4 }}>
+      <Pressable onPress={onOpen} accessibilityRole="button" accessibilityLabel={`Open ${author.name}’s Space`}>
+        <View style={{ borderWidth: 1.5, borderColor: '#FFFFFF', borderRadius: 999, overflow: 'hidden' }}>
+          <Avatar uri={author.photos[0]?.url ?? null} name={author.name} size={46} />
+        </View>
+      </Pressable>
+      {!following ? (
+        <Pressable
+          onPress={() => change.mutate()}
+          accessibilityRole="button"
+          accessibilityLabel={`Add up ${author.name}`}
+          style={{ position: 'absolute', bottom: -8, width: 20, height: 20, borderRadius: 10, backgroundColor: '#FF3D7F', alignItems: 'center', justifyContent: 'center' }}
+        >
+          <Ionicons name="add" size={14} color="#FFFFFF" />
+        </Pressable>
+      ) : null}
+    </View>
   );
 }
 
