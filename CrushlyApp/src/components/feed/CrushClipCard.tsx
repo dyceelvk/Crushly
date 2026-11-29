@@ -1,6 +1,8 @@
-import { FollowButton } from '../FollowButton';
 import React, { useState } from 'react';
 import { Pressable, View } from 'react-native';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { followMember, followStatus, unfollowMember } from '../../api/service';
+import { useToast } from '../Toast';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
@@ -13,7 +15,7 @@ import { CommentsSheet } from './CommentsSheet';
 import { ReactionButton } from './Reactions';
 import { ShareToWhisper } from '../ShareToWhisper';
 import { LinkText } from '../LinkText';
-import { useReactToPost } from '../../api/hooks';
+import { useReactToPost, useMe } from '../../api/hooks';
 import { mediaUrl } from '../../api/client';
 import { mediaSource } from '../../lib/mediaHost';
 import { useTrackPostView } from '../../lib/useTrackPostView';
@@ -77,7 +79,7 @@ export function CrushClipCard({
           controls={false}
           holdToPause
           fallbackRatio={0.8}
-          maxHeight={640}
+          maxHeight={440}
           accessibilityLabel={`Clip by ${authorName}`}
         />
       </Pressable>
@@ -86,7 +88,7 @@ export function CrushClipCard({
       <LinearGradient
         pointerEvents="none"
         colors={['rgba(7,7,8,0)', 'rgba(7,7,8,0.45)', 'rgba(7,7,8,0.82)']}
-        style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 230 }}
+        style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 170 }}
       />
 
       {/* Mute / unmute, top corner. */}
@@ -119,15 +121,15 @@ export function CrushClipCard({
             <Avatar uri={post.author.photos[0]?.url ?? null} name={authorName} size={34} ring={post.author.verified ? 'gold' : undefined} />
             <View style={{ flexShrink: 1 }}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
-                <Txt variant="bodyStrong" numberOfLines={1} style={{ color: '#FFFFFF' }}>{authorName}</Txt>
+                <Txt variant="bodyStrong" numberOfLines={1} style={{ color: '#FFFFFF', flexShrink: 1 }}>{authorName}</Txt>
                 <VerifiedBadge size={13} tier={post.author.badgeTier ?? (post.author.verified ? 'verified' : 'none')} />
+                {!post.mine ? <AddUpBadge id={post.author.id} name={authorName} /> : null}
               </View>
               <Txt variant="caption" color="textMuted" numberOfLines={1}>
                 {[post.author.username ? `@${post.author.username}` : null, timeAgo(post.createdAt)].filter(Boolean).join(' · ')}
               </Txt>
             </View>
           </Pressable>
-          {!post.mine && post.audience === 'everyone' ? <FollowButton id={post.author.id} name={post.author.name} compact /> : null}
         </View>
 
         {/* The caption, with a "see more" for the whole thing. */}
@@ -199,6 +201,38 @@ function OverlayAction({
       {count === undefined || count === 0 ? null : (
         <Txt variant="numeric" style={{ color: '#FFFFFF', fontWeight: '600' }}>{formatCount(count)}</Txt>
       )}
+    </Pressable>
+  );
+}
+
+/** A small red ➕ beside the name. Tap to add the person up; once added it reads
+    as a check, not a button with a word on it. Tapping again lets them go. */
+function AddUpBadge({ id, name }: { id: number; name: string }) {
+  const me = useMe();
+  const qc = useQueryClient();
+  const toast = useToast();
+  const stats = useQuery({ queryKey: ['holup-follow-status', me.data?.id, id], queryFn: () => followStatus(id), enabled: !!me.data?.id && me.data.id !== id, staleTime: 20_000 });
+  const following = !!stats.data;
+  const change = useMutation({
+    mutationFn: async () => (following ? (await unfollowMember(id), null) : await followMember(id)),
+    onSuccess: () => { void qc.invalidateQueries({ queryKey: ['holup-follow-status'] }); },
+    onError: (e) => toast({ kind: 'error', title: 'Couldn’t add up', message: (e as Error).message }),
+  });
+  return (
+    <Pressable
+      onPress={() => change.mutate()}
+      accessibilityRole="button"
+      accessibilityLabel={following ? `Added up ${name}. Tap to let go` : `Add up ${name}`}
+      accessibilityState={{ selected: following }}
+      hitSlop={6}
+      style={({ pressed }) => ({
+        width: 20, height: 20, borderRadius: 10, alignItems: 'center', justifyContent: 'center',
+        backgroundColor: following ? 'rgba(255,61,127,0.28)' : '#FF3D7F',
+        borderWidth: following ? 1 : 0, borderColor: '#FF3D7F',
+        opacity: pressed || change.isPending ? 0.6 : 1,
+      })}
+    >
+      <Ionicons name={following ? 'checkmark' : 'add'} size={14} color={following ? '#FF3D7F' : '#FFFFFF'} />
     </Pressable>
   );
 }

@@ -661,28 +661,18 @@ export function SpaceScreen({
                       a visitor's copy of the page it simply is not there. An
                       older backend answers nothing, and the door stays anyway —
                       the list is a separate request that still works. */}
+                  {/* Who opened the Space is a door, not a number: an eye icon
+                      (a real glyph, not an emoji) that opens the list of them. */}
                   {mine ? (
-                    typeof relationship.data.views === 'number' ? (
-                      <Pressable
-                        style={{ flexDirection: 'row', alignItems: 'baseline', gap: 5 }}
-                        onPress={() => navigation.navigate('SpaceViewers')}
-                        accessibilityRole="button"
-                        accessibilityLabel={`${relationship.data.views} people opened your Space. See who`}
-                      >
-                        <Txt variant="bodyStrong" style={{ fontSize: 17 }}>{formatCount(relationship.data.views)}</Txt>
-                        <Txt variant="caption" color="textSecondary" numberOfLines={1} style={{ fontSize: 12.5 }}>Views</Txt>
-                      </Pressable>
-                    ) : (
-                      <Pressable
-                        style={{ flexDirection: 'row', alignItems: 'baseline', gap: 5 }}
-                        onPress={() => navigation.navigate('SpaceViewers')}
-                        accessibilityRole="button"
-                        accessibilityLabel="Space views. See who"
-                      >
-                        <Txt variant="bodyStrong" style={{ fontSize: 17 }}>—</Txt>
-                        <Txt variant="caption" color="textSecondary" numberOfLines={1} style={{ fontSize: 12.5 }}>Views</Txt>
-                      </Pressable>
-                    )
+                    <Pressable
+                      style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}
+                      onPress={() => navigation.navigate('SpaceViewers')}
+                      accessibilityRole="button"
+                      accessibilityLabel="See who opened your Space"
+                    >
+                      <Ionicons name="eye-outline" size={18} color={colors.textSecondary} />
+                      <Txt variant="caption" color="textSecondary" numberOfLines={1} style={{ fontSize: 12.5 }}>Views</Txt>
+                    </Pressable>
                   ) : null}
                 </View>
               ) : relationship.isError ? (
