@@ -49,6 +49,7 @@ import type { Post, ReactionKind } from '../../api/types';
 import { REACTION_KINDS } from '../../api/types';
 import { EditedClip } from '../../components/EditedClip';
 import { SoundDisc } from '../../components/SoundDisc';
+import { FILTERS } from '../../lib/videoEdit';
 import { Float } from '../../components/Float';
 import { mediaUrl } from '../../api/client';
 import { mediaSource } from '../../lib/mediaHost';
@@ -124,8 +125,11 @@ const REACTION_NAME: Record<ReactionKind, string> = {
 /** A real vertical pager: neighbouring pages can load while the active clip plays. */
 export function PostViewerScreen({ route, navigation }: ScreenProps<'PostViewer'>) {
   const initialId = route.params.postId;
+  const searchQuery = route.params.q?.trim() ?? '';
   const flow = useRankedFlow();
   const { height } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  const { gutter } = useLayout();
   const focused = useIsFocused();
   const [activeId, setActiveId] = useState(initialId);
   // Keep the selected post first even when the ranked feed arrives later.
@@ -391,7 +395,8 @@ export function PostViewerScreen({ route, navigation }: ScreenProps<'PostViewer'
   }, [height, ids.length, setIndex]);
 
 
-  return <FlatList
+  return <View style={{ flex: 1, backgroundColor: '#05060f' }}>
+    <FlatList
     ref={listRef}
     data={ids}
     /*
@@ -461,7 +466,26 @@ export function PostViewerScreen({ route, navigation }: ScreenProps<'PostViewer'
     onViewableItemsChanged={onViewableItemsChanged}
     viewabilityConfig={viewabilityConfig}
     renderItem={({ item }) => <View style={{ height }}><PostViewerPage postId={item} navigation={navigation} active={focused && activeId === item} fallback={byId.get(item)} /></View>}
-  />;
+    />
+    {/* Opened from Search, the player keeps the query up top — TikTok's
+        search-result header: back, the words you came for, and the door back. */}
+    {searchQuery ? (
+      <View style={{ position: 'absolute', top: insets.top + space.sm, left: gutter, right: gutter, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+        <IconButton icon="arrow-back" label="Back" onPress={() => navigation.goBack()} />
+        <Pressable
+          onPress={() => navigation.navigate('Search', { q: searchQuery })}
+          accessibilityRole="button"
+          accessibilityLabel={`Search HolUpp for ${searchQuery}`}
+          style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, height: 42, paddingHorizontal: 14, borderRadius: 999, backgroundColor: 'rgba(16,16,20,0.72)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.28)' }}
+        >
+          <Ionicons name="search" size={16} color="#FFFFFF" />
+          <Txt variant="small" color="#FFFFFF" numberOfLines={1} style={{ flex: 1 }}>{searchQuery}</Txt>
+          <View style={{ width: 1, height: 18, backgroundColor: 'rgba(255,255,255,0.25)' }} />
+          <Txt variant="smallStrong" color="#FFFFFF">Search</Txt>
+        </Pressable>
+      </View>
+    ) : null}
+  </View>;
 }
 
 function PostViewerPage({ postId, navigation, active, fallback }: { postId: number; navigation: ScreenProps<'PostViewer'>['navigation']; active: boolean; fallback?: Post }) {
@@ -638,6 +662,8 @@ function PostViewerPage({ postId, navigation, active, fallback }: { postId: numb
   const topKinds = REACTION_KINDS.filter((k) => (kinds[k] ?? 0) > 0).slice(0, 3);
   const body = post.body ?? '';
   const needsReadMore = body.length > 140;
+  const filterId = post.edit?.look.filter;
+  const effect = filterId && filterId !== 'none' ? FILTERS[filterId]?.label : null;
 
   return (
     <View style={{ flex: 1, backgroundColor: '#05060f' }}>
@@ -796,8 +822,8 @@ function PostViewerPage({ postId, navigation, active, fallback }: { postId: numb
         <RailAction
           icon="chatbubble-ellipses-outline"
           label="Open comments"
-          count={formatCount(post.commentCount)}
-          spoken={spokenCount(post.commentCount, 'comment')}
+          count={post.commentCount ? formatCount(post.commentCount) : 'Add 1st'}
+          spoken={post.commentCount ? spokenCount(post.commentCount, 'comment') : 'Be the first to comment'}
           onPress={() => setCommentsOpen(true)}
         />
         <RailAction
@@ -826,6 +852,12 @@ function PostViewerPage({ postId, navigation, active, fallback }: { postId: numb
       >
         <RepostAttribution post={post} dark onOpen={post.repostedBy ? () => openProfile(post.repostedBy!.id) : undefined} />
         <PostViews post={post} light />
+        {effect ? (
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', marginBottom: 8, paddingHorizontal: 9, paddingVertical: 5, borderRadius: 8, backgroundColor: 'rgba(20,20,24,0.6)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.16)' }}>
+            <Ionicons name="sparkles" size={13} color={colors.gold} />
+            <Txt variant="caption" color="#FFFFFF">Effect · {effect}</Txt>
+          </View>
+        ) : null}
         <Pressable
           onPress={() => openProfile(post.author.id)}
           accessibilityRole="button"

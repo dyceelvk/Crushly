@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Linking, Pressable, ScrollView, View } from 'react-native';
+import { useQueryClient } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
 import { useChatInterestTerms, useInterestTerms, usePersonalizationPrefs } from '../../api/hooks';
@@ -57,6 +58,11 @@ export function SearchScreen({ route }: { route?: { params?: { q?: string } } })
   const swipe = useSwipeTabs({ options: tabs.map((item) => item.id), value: tab, onChange: setTab, width: contentWidth });
   const [selectedPlace, setSelectedPlace] = useState('');
   const [recents, setRecents] = useState<string[]>([]);
+  const [recentsExpanded, setRecentsExpanded] = useState(false);
+  const queryClient = useQueryClient();
+  const refreshInterests = useCallback(() => {
+    void queryClient.invalidateQueries({ queryKey: ['holupp', 'interest-terms'] });
+  }, [queryClient]);
   const personalization = usePersonalizationPrefs();
   const publicInterests = useInterestTerms();
   const chatInterests = useChatInterestTerms(!!personalization.data?.chatOptIn);
@@ -107,7 +113,7 @@ export function SearchScreen({ route }: { route?: { params?: { q?: string } } })
     <MemberRow key={`member-${p.id}`} name={p.name} handle={p.username} sub={[p.city, p.age ? `${p.age}` : null].filter(Boolean).join(' · ')} verified={p.verified} photo={p.photos?.[0]?.url ?? null} onPress={go(() => openProfile(p.id))} />
   ));
   const posts = (limit?: number) => (data?.posts ?? []).slice(0, limit).map((p) => (
-    <TextRow key={`post-${p.id}`} kind={p.mediaKind === 'video' ? 'Clip' : p.mediaKind === 'photo' ? 'Photo' : 'Post'} icon={p.mediaKind === 'video' ? 'play-circle-outline' : p.mediaKind === 'photo' ? 'image-outline' : 'chatbubbles-outline'} body={p.body} author={p.author?.name ?? 'Member'} verified={!!p.author?.verified} photo={photo(p.author)} when={p.createdAt} onPress={go(() => navigation.navigate('PostViewer', { postId: p.id }))} />
+    <TextRow key={`post-${p.id}`} kind={p.mediaKind === 'video' ? 'Clip' : p.mediaKind === 'photo' ? 'Photo' : 'Post'} icon={p.mediaKind === 'video' ? 'play-circle-outline' : p.mediaKind === 'photo' ? 'image-outline' : 'chatbubbles-outline'} body={p.body} author={p.author?.name ?? 'Member'} verified={!!p.author?.verified} photo={photo(p.author)} when={p.createdAt} onPress={go(() => navigation.navigate('PostViewer', { postId: p.id, q: words }))} />
   ));
   const moments = (limit?: number) => (data?.moments ?? []).slice(0, limit).map((m) => (
     <TextRow key={`moment-${m.id}`} kind="Moment" icon="sparkles-outline" body={m.body} author={m.author?.name ?? 'Member'} verified={!!m.author?.verified} photo={photo(m.author)} when={m.createdAt} onPress={go(() => navigation.navigate('MomentViewer', { userId: m.author.id, mine: m.mine, momentId: m.id }))} />
@@ -134,10 +140,40 @@ export function SearchScreen({ route }: { route?: { params?: { q?: string } } })
     </View> : null}
     <ScrollView contentContainerStyle={{ paddingHorizontal: gutter, paddingBottom: space.xxxl, width: '100%', maxWidth: contentWidth, alignSelf: 'center' }} keyboardShouldPersistTaps="handled">
       {!asked ? <>
-        {recents.length ? <View style={{ marginTop: space.md }}><View style={{ flexDirection: 'row', justifyContent: 'space-between' }}><Txt variant="label" color="textSecondary">RECENT</Txt><Pressable onPress={() => { setRecents([]); storage.remove(RECENT_KEY); }} accessibilityRole="button" accessibilityLabel="Clear recent searches"><Txt variant="caption" color="textMuted">Clear</Txt></Pressable></View>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: space.sm }}>{recents.map((word) => <View key={word} style={{ flexDirection: 'row', alignItems: 'center', paddingLeft: 12, paddingRight: 8, height: 36, borderRadius: radius.pill, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border }}><Pressable onPress={() => { setText(word); setQuery(word); setSelectedPlace(''); remember(word); }} accessibilityRole="button" accessibilityLabel={`Search again for ${word}`}><Txt variant="small" numberOfLines={1} style={{ maxWidth: 160 }}>{word}</Txt></Pressable><Pressable onPress={() => forget(word)} accessibilityRole="button" accessibilityLabel={`Remove ${word} from recent searches`} style={{ paddingLeft: 10, paddingVertical: 8 }}><Ionicons name="close" size={15} color={colors.textMuted} /></Pressable></View>)}</View></View> : null}
+        {recents.length ? <View style={{ marginTop: space.md }}>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+            <Txt variant="label" color="textSecondary">RECENT</Txt>
+            <Pressable onPress={() => { setRecents([]); storage.remove(RECENT_KEY); }} accessibilityRole="button" accessibilityLabel="Clear recent searches" hitSlop={8}><Txt variant="caption" color="textMuted">Clear</Txt></Pressable>
+          </View>
+          {/* TikTok's history: a clock, the words, and an X to forget each one. */}
+          <View style={{ marginTop: space.sm }}>
+            {(recentsExpanded ? recents : recents.slice(0, 4)).map((word) => (
+              <View key={word} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 46 }}>
+                <Ionicons name="time-outline" size={19} color={colors.textMuted} />
+                <Pressable onPress={() => { setText(word); setQuery(word); setSelectedPlace(''); remember(word); }} accessibilityRole="button" accessibilityLabel={`Search again for ${word}`} style={{ flex: 1, paddingVertical: 10 }}>
+                  <Txt variant="body" numberOfLines={1}>{word}</Txt>
+                </Pressable>
+                <Pressable onPress={() => forget(word)} accessibilityRole="button" accessibilityLabel={`Remove ${word} from recent searches`} hitSlop={8} style={{ padding: 6 }}>
+                  <Ionicons name="close" size={17} color={colors.textMuted} />
+                </Pressable>
+              </View>
+            ))}
+            {recents.length > 4 ? (
+              <Pressable onPress={() => setRecentsExpanded((v) => !v)} accessibilityRole="button" accessibilityLabel={recentsExpanded ? 'Show fewer recent searches' : 'See more recent searches'} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, paddingVertical: 8 }}>
+                <Txt variant="small" color="textSecondary">{recentsExpanded ? 'See less' : 'See more'}</Txt>
+                <Ionicons name={recentsExpanded ? 'chevron-up' : 'chevron-down'} size={14} color={colors.textSecondary} />
+              </Pressable>
+            ) : null}
+          </View>
+        </View> : null}
         {interests.length ? <View style={{ marginTop: space.lg }}>
-          <Txt variant="label" color="textSecondary">YOU MAY LIKE</Txt>
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+            <Txt variant="label" color="textSecondary">YOU MAY LIKE</Txt>
+            <Pressable onPress={refreshInterests} accessibilityRole="button" accessibilityLabel="Refresh suggestions" hitSlop={8} style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+              <Ionicons name="refresh" size={14} color={colors.textSecondary} />
+              <Txt variant="caption" color="textSecondary">Refresh</Txt>
+            </Pressable>
+          </View>
           <Txt variant="caption" color="textMuted" style={{ marginTop: 4, marginBottom: 8 }}>
             {personalization.data?.chatOptIn
               ? 'From what you search, post, watch, react to and your Whisper topics'
@@ -174,7 +210,7 @@ export function SearchScreen({ route }: { route?: { params?: { q?: string } } })
         </> : null}
         {tab === 'people' ? <Section title={selectedPlace ? `People in ${selectedPlace}` : 'People'}>{people()}</Section> : null}
         {tab === 'clips' || tab === 'photos' ? <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-          {(data?.posts ?? []).map((p, i) => <Pressable key={p.id} accessibilityRole="button" accessibilityLabel={`Open ${tab === 'clips' ? 'clip' : 'photo'} by ${p.author?.name ?? 'member'}`} onPress={go(() => navigation.navigate('PostViewer', { postId: p.id }))} style={{ width: '31.8%', aspectRatio: 0.76, backgroundColor: colors.card, borderRadius: radius.sm, overflow: 'hidden' }}>
+          {(data?.posts ?? []).map((p, i) => <Pressable key={p.id} accessibilityRole="button" accessibilityLabel={`Open ${tab === 'clips' ? 'clip' : 'photo'} by ${p.author?.name ?? 'member'}`} onPress={go(() => navigation.navigate('PostViewer', { postId: p.id, q: words }))} style={{ width: '31.8%', aspectRatio: 0.76, backgroundColor: colors.card, borderRadius: radius.sm, overflow: 'hidden' }}>
             {p.mediaUrl && tab === 'photos' ? <Photo uri={p.mediaUrl} style={{ width: '100%', height: '100%' }} fit="cover" /> : p.mediaUrl && i < 6 ? <ClipThumb uri={mediaUrl(p.mediaUrl) ?? ''} style={{ width: '100%', height: '100%' }} /> : <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}><Ionicons name="play-circle-outline" size={36} color={colors.textSecondary} /></View>}
             {tab === 'clips' ? <Ionicons name="play-circle" size={20} color="#fff" style={{ position: 'absolute', right: 8, top: 8 }} /> : null}
           </Pressable>)}

@@ -14,7 +14,7 @@ import { ReactionButton } from './Reactions';
 import { ShareToWhisper } from '../ShareToWhisper';
 import { RepostAttribution } from './RepostAttribution';
 import { LinkText } from '../LinkText';
-import { useReactToPost, useSavePost } from '../../api/hooks';
+import { useReactToPost, useRepostPost, useSavePost } from '../../api/hooks';
 import { mediaUrl } from '../../api/client';
 import { mediaSource } from '../../lib/mediaHost';
 import { useTrackPostView } from '../../lib/useTrackPostView';
@@ -22,22 +22,29 @@ import { useToast } from '../Toast';
 import { useTheme } from '../../theme/ThemeProvider';
 import { radius } from '../../theme/tokens';
 import { formatCount } from '../../lib/counts';
+import { timeAgo } from '../../lib/format';
+import { FILTERS } from '../../lib/videoEdit';
 import type { Post } from '../../api/types';
 import type { RootStackParamList } from '../../navigation/types';
 
 /**
  * A clip in the All Crush Feed, dressed the way the owner asked: TikTok's
- * furniture, Instagram's face.
+ * furniture, Instagram's face — studied screen-by-screen from the reference.
  *
  *  · The picture is the card. No frame, no cover, no tall panel — the video's
  *    own shape, with a scrim only under the words.
  *  · A vertical action rail down the right edge (Crush, Comment, Pick, Share),
- *    each a glyph with its count beneath, the way TikTok stacks them. The
- *    spinning sound disc is NOT here — it belongs to Flow, below Share.
+ *    each a glyph with its count beneath. Zero states speak TikTok's words:
+ *    "Add 1st" under an empty comment, "Share" under share. The spinning sound
+ *    disc is NOT here — it belongs to Flow, below Share.
  *  · The author keeps Instagram's place: bottom-left, avatar beside the name,
- *    Add up next to it.
- *  · The caption is TikTok's bottom footer, hashtags live, with a "more" that
- *    opens the whole thing.
+ *    Add up next to it, and the date alongside like the search player.
+ *  · Above the author, only when the clip carries them: the repost row (⇄ +
+ *    "{n} reposted"), the Effect chip (the grade the author chose), and the
+ *    location chip ("Explore this place").
+ *  · The caption is TikTok's bottom footer, hashtags live, with a "more".
+ *  · Under the caption, the sound's title on a music note — the door to the
+ *    sound page, without the disc.
  *  · The trending term is a Search bar across the foot, not a chip over the
  *    picture — the door into Search, exactly where the reference puts it.
  *
@@ -64,10 +71,13 @@ export function CrushClipCard({
   const [expanded, setExpanded] = useState(false);
   const react = useReactToPost();
   const keep = useSavePost();
+  const repost = useRepostPost();
   const toast = useToast();
   const authorName = post.author.name;
   const playing = active && !commentsOpen && !shareOpen;
   const body = post.body ?? '';
+  const filterId = post.edit?.look.filter;
+  const effect = filterId && filterId !== 'none' ? FILTERS[filterId]?.label : null;
 
   const open = () => navigation.navigate('PostViewer', { postId: post.id });
   const toggleKeep = async () => {
@@ -75,6 +85,13 @@ export function CrushClipCard({
       await keep.mutateAsync({ postId: post.id, saved: !post.saved });
     } catch (e) {
       toast({ kind: 'error', title: 'Not kept', message: (e as Error).message });
+    }
+  };
+  const toggleRepost = async () => {
+    try {
+      await repost.mutateAsync({ postId: post.id, reposted: !post.reposted });
+    } catch (e) {
+      toast({ kind: 'error', title: 'Not reposted', message: (e as Error).message });
     }
   };
 
@@ -123,7 +140,7 @@ export function CrushClipCard({
           />
           <RailCount>{formatCount(post.likeCount)}</RailCount>
         </View>
-        <RailItem icon="chatbubble-ellipses-outline" count={formatCount(post.commentCount)} label="Comments" onPress={() => setCommentsOpen(true)} />
+        <RailItem icon="chatbubble-ellipses-outline" count={post.commentCount ? formatCount(post.commentCount) : 'Add 1st'} label="Comments" onPress={() => setCommentsOpen(true)} />
         <RailItem
           icon={post.saved ? 'bookmark' : 'bookmark-outline'}
           tint={post.saved ? colors.gold : '#FFFFFF'}
@@ -139,18 +156,51 @@ export function CrushClipCard({
         <LinearGradient
           pointerEvents="none"
           colors={['rgba(7,7,8,0)', 'rgba(7,7,8,0.45)', 'rgba(7,7,8,0.85)']}
-          style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 150 }}
+          style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 170 }}
         />
         <View style={{ paddingLeft: 12, paddingRight: 74, paddingBottom: 12, paddingTop: 8 }} pointerEvents="box-none">
-          {post.repostedBy ? (
-            <RepostAttribution
-              post={post}
-              dark
-              onOpen={() => navigation.navigate('UserProfile', { id: post.repostedBy!.id })}
-            />
+          {/* The repost row, only when there is one: ⇄ + face + "{n} reposted". */}
+          <RepostAttribution
+            post={post}
+            dark
+            tiktok
+            count={post.repostCount ?? (post.repostedBy ? 1 : 0)}
+            onToggleRepost={() => void toggleRepost()}
+          />
+
+          {/* The Effect chip: the grade the author chose, named like the reference. */}
+          {effect ? (
+            <Pressable
+              onPress={open}
+              accessibilityRole="button"
+              accessibilityLabel={`Effect ${effect}. Open the clip`}
+              style={{ flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', marginTop: 6, paddingHorizontal: 9, paddingVertical: 5, borderRadius: 8, backgroundColor: 'rgba(20,20,24,0.6)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.16)' }}
+            >
+              <Ionicons name="sparkles" size={13} color={colors.gold} />
+              <Txt variant="caption" color="#FFFFFF">Effect · {effect}</Txt>
+            </Pressable>
           ) : null}
-          {/* Instagram-style author: avatar beside the name, Add up alongside. */}
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 6 }}>
+
+          {/* The location chip: where it happened, and the door to explore it. */}
+          {post.location ? (
+            <Pressable
+              onPress={() => navigation.navigate('Search', { q: post.location! })}
+              accessibilityRole="button"
+              accessibilityLabel={`Explore ${post.location}`}
+              style={{ flexDirection: 'row', alignItems: 'center', gap: 8, alignSelf: 'flex-start', marginTop: 6, paddingHorizontal: 9, paddingVertical: 6, borderRadius: 8, backgroundColor: 'rgba(20,20,24,0.6)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.16)', maxWidth: '100%' }}
+            >
+              <View style={{ width: 24, height: 24, borderRadius: 6, alignItems: 'center', justifyContent: 'center', backgroundColor: '#1DB98A' }}>
+                <Ionicons name="location" size={14} color="#FFFFFF" />
+              </View>
+              <View style={{ flexShrink: 1 }}>
+                <Txt variant="caption" color="#FFFFFF" numberOfLines={1}>{post.location}</Txt>
+                <Txt variant="caption" color="rgba(255,255,255,0.66)" style={{ fontSize: 10.5 }}>Explore this place</Txt>
+              </View>
+            </Pressable>
+          ) : null}
+
+          {/* Instagram-style author: avatar beside the name, Add up alongside, date too. */}
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 8, marginBottom: 6 }}>
             <Pressable
               onPress={() => navigation.navigate('UserProfile', { id: post.author.id })}
               accessibilityRole="button"
@@ -160,6 +210,7 @@ export function CrushClipCard({
               <Avatar uri={post.author.photos[0]?.url ?? null} name={authorName} size={34} ring={post.author.verified ? 'gold' : undefined} />
               <Txt variant="bodyStrong" numberOfLines={1} color="#FFFFFF">{authorName}</Txt>
               <VerifiedBadge size={12} tier={post.author.badgeTier ?? (post.author.verified ? 'verified' : 'none')} />
+              <Txt variant="caption" color="rgba(255,255,255,0.66)">· {timeAgo(post.createdAt)}</Txt>
             </Pressable>
             {!post.mine && post.audience === 'everyone' ? <FollowButton id={post.author.id} name={post.author.name} compact /> : null}
           </View>
@@ -176,6 +227,19 @@ export function CrushClipCard({
                 </Pressable>
               ) : null}
             </View>
+          ) : null}
+
+          {/* The sound's title on a music note — the door to the sound, no disc. */}
+          {post.sound ? (
+            <Pressable
+              onPress={() => navigation.navigate('Sound', { soundId: post.sound!.id })}
+              accessibilityRole="button"
+              accessibilityLabel={`Open sound ${post.sound.title}`}
+              style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 7 }}
+            >
+              <Ionicons name="musical-note" size={13} color="#FFFFFF" />
+              <Txt variant="caption" color="#FFFFFF" numberOfLines={1} style={{ flexShrink: 1 }}>{post.sound.title}</Txt>
+            </Pressable>
           ) : null}
 
           {/* The trending term, as TikTok's Search bar across the foot. */}

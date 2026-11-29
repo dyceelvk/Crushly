@@ -13,6 +13,8 @@ import { space } from '../../theme/tokens';
 import { repostAttribution } from '../../lib/repost';
 import { setRepostThought } from '../../api/service';
 import { RepostersSheet } from './RepostersSheet';
+import { Avatar } from '../Photo';
+import { formatCount } from '../../lib/counts';
 
 /**
  * The distribution label sits above the canonical post header. It names the
@@ -31,11 +33,20 @@ export function RepostAttribution({
   post,
   dark = false,
   onOpen,
+  tiktok = false,
+  count,
+  onToggleRepost,
 }: {
   post: Pick<Post, 'id' | 'repostedBy' | 'repostThought' | 'reposted'>;
   dark?: boolean;
   /** Legacy: ignored. The sheet is the answer now. */
   onOpen?: () => void;
+  /** TikTok's foot row: a ⇄ toggle, the reposter's face, and a "{n} reposted" pill. */
+  tiktok?: boolean;
+  /** How many reposted, for the pill. Falls back to the reposter's presence. */
+  count?: number;
+  /** Add or take back your repost, from the ⇄ on the row. */
+  onToggleRepost?: () => void;
 }) {
   const { colors } = useTheme();
   const toast = useToast();
@@ -61,7 +72,8 @@ export function RepostAttribution({
     if (post.repostThought !== undefined) setThought(post.repostThought ?? '');
   }, [post.repostThought]);
 
-  if (!reposter) return null;
+  const repostTotal = count ?? (reposter ? 1 : 0);
+  if (!reposter && !(tiktok && repostTotal > 0)) return null;
 
   const save = async () => {
     if (saving) return;
@@ -81,20 +93,55 @@ export function RepostAttribution({
   return (
     <>
       <View style={{ paddingHorizontal: space.sm, paddingTop: 7, alignSelf: 'flex-start', maxWidth: '92%' }}>
-        <Pressable
-          onPress={() => setListOpen(true)}
-          accessibilityRole="button"
-          accessibilityLabel={`${reposter.name} reposted. See everyone who reposted this`}
-          hitSlop={6}
-          style={({ pressed }) => ({ opacity: pressed ? 0.62 : 1 })}
-        >
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 22 }}>
-            <Ionicons name="repeat-outline" size={13} color={dark ? 'rgba(255,255,255,0.78)' : colors.textMuted} />
-            <Txt variant="caption" color={dark ? 'rgba(255,255,255,0.82)' : 'textMuted'} numberOfLines={1}>
-              {repostAttribution(reposter.name)}
-            </Txt>
+        {tiktok ? (
+          /* TikTok's foot row: the ⇄ to add/take back your repost, the reposter's
+             face, and a "{n} reposted" pill that lifts the whole list. */
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 30 }}>
+            {onToggleRepost ? (
+              <Pressable
+                onPress={onToggleRepost}
+                accessibilityRole="button"
+                accessibilityLabel={post.reposted ? 'Undo your repost' : 'Repost this'}
+                hitSlop={6}
+                style={({ pressed }) => ({
+                  width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center',
+                  backgroundColor: post.reposted ? 'rgba(255,255,255,0.92)' : 'rgba(255,255,255,0.14)',
+                  borderWidth: 1, borderColor: 'rgba(255,255,255,0.25)', opacity: pressed ? 0.7 : 1,
+                })}
+              >
+                <Ionicons name="repeat" size={16} color={post.reposted ? '#111' : '#fff'} />
+              </Pressable>
+            ) : null}
+            {reposter ? <Avatar uri={reposter.photos?.[0]?.url ?? null} name={reposter.name} size={26} /> : null}
+            <Pressable
+              onPress={() => setListOpen(true)}
+              accessibilityRole="button"
+              accessibilityLabel={`${formatCount(repostTotal)} reposted. See everyone who reposted this`}
+              hitSlop={6}
+              style={({ pressed }) => ({
+                paddingHorizontal: 12, height: 30, borderRadius: 15, justifyContent: 'center',
+                backgroundColor: 'rgba(255,255,255,0.92)', opacity: pressed ? 0.7 : 1,
+              })}
+            >
+              <Txt variant="caption" style={{ color: '#111' }}>{formatCount(repostTotal)} reposted</Txt>
+            </Pressable>
           </View>
-        </Pressable>
+        ) : (
+          <Pressable
+            onPress={() => setListOpen(true)}
+            accessibilityRole="button"
+            accessibilityLabel={`${reposter?.name ?? 'Members'} reposted. See everyone who reposted this`}
+            hitSlop={6}
+            style={({ pressed }) => ({ opacity: pressed ? 0.62 : 1 })}
+          >
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 22 }}>
+              <Ionicons name="repeat-outline" size={13} color={dark ? 'rgba(255,255,255,0.78)' : colors.textMuted} />
+              <Txt variant="caption" color={dark ? 'rgba(255,255,255,0.82)' : 'textMuted'} numberOfLines={1}>
+                {repostAttribution(reposter?.name ?? 'Members')}
+              </Txt>
+            </View>
+          </Pressable>
+        )}
 
         {/* The thought: slowly floating under the label — tapped, it opens the
             list of everyone who reposted, where the thought sits under the

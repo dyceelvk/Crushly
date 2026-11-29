@@ -133,6 +133,9 @@ export function CommentsSheet({
   const [emojiOpen, setEmojiOpen] = useState(false);
   const [sending, setSending] = useState(false);
   const [doomed, setDoomed] = useState<PostComment | null>(null);
+  /* Replies fold under their comment until asked for — "View N replies", the
+     way the reference keeps a long thread from swallowing the conversation. */
+  const [openThreads, setOpenThreads] = useState<Record<number, boolean>>({});
   const input = useRef<TextInput>(null);
   const slide = useRef(new Animated.Value(0)).current;
   const native = Platform.OS !== 'web';
@@ -143,6 +146,7 @@ export function CommentsSheet({
     setReplyTo(null);
     setEmojiOpen(false);
     setDoomed(null);
+    setOpenThreads({});
     setTab('comments');
     Animated.timing(slide, { toValue: 1, duration: 240, useNativeDriver: native }).start();
   }, [visible, slide, native]);
@@ -351,12 +355,31 @@ export function CommentsSheet({
           {canComment ? 'Nothing said yet. Be the first to comment.' : 'No comments yet.'}
         </Txt>
       ) : (
-        roots.map((root) => (
-          <View key={root.id}>
-            {renderComment(root, 0)}
-            {(repliesByParent.get(root.id) ?? []).map((reply) => renderComment(reply, 1))}
-          </View>
-        ))
+        roots.map((root) => {
+          const replies = repliesByParent.get(root.id) ?? [];
+          const threadOpen = !!openThreads[root.id];
+          const replyTotal = root.replyCount ?? replies.length;
+          return (
+            <View key={root.id}>
+              {renderComment(root, 0)}
+              {replies.length && threadOpen ? replies.map((reply) => renderComment(reply, 1)) : null}
+              {replyTotal > 0 ? (
+                <Pressable
+                  onPress={() => setOpenThreads((m) => ({ ...m, [root.id]: !m[root.id] }))}
+                  accessibilityRole="button"
+                  accessibilityLabel={threadOpen ? 'Hide replies' : `View ${replyTotal} replies`}
+                  style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingLeft: 62, paddingRight: 16, paddingBottom: 10, marginTop: -2 }}
+                >
+                  <View style={{ width: 22, height: StyleSheet.hairlineWidth, backgroundColor: NOIR.divider }} />
+                  <Txt style={{ fontFamily: fonts.bold, fontSize: 12.5, color: NOIR.secondary }}>
+                    {threadOpen ? 'Hide replies' : `View ${formatCount(replyTotal)} ${replyTotal === 1 ? 'reply' : 'replies'}`}
+                  </Txt>
+                  <Ionicons name={threadOpen ? 'chevron-up' : 'chevron-down'} size={13} color={NOIR.secondary} />
+                </Pressable>
+              ) : null}
+            </View>
+          );
+        })
       )}
     </ScrollView>
   );
@@ -432,7 +455,7 @@ export function CommentsSheet({
           >
             <Pressable onPress={() => setTab('comments')} accessibilityRole="tab" accessibilityState={{ selected: tab === 'comments' }} hitSlop={6} style={{ marginRight: 20, paddingVertical: 14 }}>
               <Txt style={{ fontFamily: fonts.bold, fontSize: 16.5, color: tab === 'comments' ? NOIR.text : NOIR.muted }}>
-                {commentCount ? `Comments ${formatCount(commentCount)}` : 'Comments'}
+                {commentCount ? `${formatCount(commentCount)} comments` : 'Comments'}
               </Txt>
               <View
                 style={{
@@ -485,11 +508,11 @@ export function CommentsSheet({
               accessibilityLabel={`Search HolUpp for ${searchTerm}`}
               style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16, paddingVertical: 11, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: NOIR.divider }}
             >
-              <Ionicons name="search" size={16} color={NOIR.muted} />
-              <Txt style={{ flex: 1, fontFamily: fonts.bold, fontSize: 14.5, color: NOIR.text }} numberOfLines={1}>
-                Search: {searchTerm}
+              <Txt style={{ fontSize: 14.5, color: NOIR.muted }} numberOfLines={1}>Search:</Txt>
+              <Txt style={{ flex: 1, fontFamily: fonts.bold, fontSize: 14.5, color: '#3B82F6' }} numberOfLines={1}>
+                {searchTerm}
               </Txt>
-              <Ionicons name="trending-up" size={15} color={NOIR.muted} />
+              <Ionicons name="search" size={15} color="#3B82F6" />
             </Pressable>
           ) : null}
           <View {...tabSwipe.panHandlers} style={{ flex: 1 }}>{tab === 'comments' ? commentsTab : likesTab}</View>

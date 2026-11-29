@@ -81,7 +81,7 @@ export type RootStackParamList = {
   /** A sound: its owner, how many clips are on it, and the clips. */
   Sound: { soundId: number };
   ShareToMoment: { postId: number; mediaUrl?: string | null; mediaKind?: 'photo' | 'video' | null; body?: string; authorName: string };
-  PostViewer: { postId: number };
+  PostViewer: { postId: number; q?: string };
   /** A post with no picture: words, their comments, and a field to answer in. */
   TextPost: { postId: number };
   /** What you kept, newest first. Private: nobody else can read this list. */
