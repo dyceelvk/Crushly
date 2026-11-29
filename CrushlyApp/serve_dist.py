@@ -20,7 +20,14 @@ class Handler(SimpleHTTPRequestHandler):
         if not os.path.exists(path) or os.path.isdir(path):
             # Not a real file: hand it to the app and let it route.
             if not os.path.exists(path) and "." not in os.path.basename(path):
-                self.path = "/index.html"
+                # Expo's static export writes one HTML file per route
+                # (app.html, captcha.html, …). Prefer the route's own page so
+                # /app serves the app shell, not the marketing index.html.
+                candidate = self.path.rstrip("/") + ".html"
+                if os.path.exists(self.translate_path(candidate)):
+                    self.path = candidate
+                else:
+                    self.path = "/index.html"
         return super().do_GET()
 
     def end_headers(self):
