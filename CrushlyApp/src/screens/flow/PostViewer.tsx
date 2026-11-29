@@ -44,7 +44,9 @@ import {
   useReactToPost,
   useRepostPost,
   useSavePost,
+  useFlowSuggestions,
 } from '../../api/hooks';
+import { useSuggestionGate } from '../../lib/useSuggestionGate';
 import type { Post, ReactionKind } from '../../api/types';
 import { REACTION_KINDS } from '../../api/types';
 import { EditedClip } from '../../components/EditedClip';
@@ -132,6 +134,11 @@ export function PostViewerScreen({ route, navigation }: ScreenProps<'PostViewer'
   const { gutter } = useLayout();
   const focused = useIsFocused();
   const [activeId, setActiveId] = useState(initialId);
+  // The search-suggestion chip lives in Flow now, in the foot dock where the
+  // comment-typing field used to be. One gate for the whole pager so the cadence
+  // is a session rhythm, not a per-page coin flip. Hooks stay above every return.
+  const suggestions = useFlowSuggestions();
+  const suggestionGate = useSuggestionGate(suggestions, activeId);
   // Keep the selected post first even when the ranked feed arrives later.
   /*
    * A post with no picture is not a page in a full-screen pager.
@@ -465,7 +472,7 @@ export function PostViewerScreen({ route, navigation }: ScreenProps<'PostViewer'
     onEndReachedThreshold={0.6}
     onViewableItemsChanged={onViewableItemsChanged}
     viewabilityConfig={viewabilityConfig}
-    renderItem={({ item }) => <View style={{ height }}><PostViewerPage postId={item} navigation={navigation} active={focused && activeId === item} fallback={byId.get(item)} /></View>}
+    renderItem={({ item }) => <View style={{ height }}><PostViewerPage postId={item} navigation={navigation} active={focused && activeId === item} fallback={byId.get(item)} suggest={suggestionGate.termFor(item)} onDismissSuggest={suggestionGate.dismiss} /></View>}
     />
     {/* Opened from Search, the player keeps the query up top — TikTok's
         search-result header: back, the words you came for, and the door back. */}
@@ -488,7 +495,7 @@ export function PostViewerScreen({ route, navigation }: ScreenProps<'PostViewer'
   </View>;
 }
 
-function PostViewerPage({ postId, navigation, active, fallback }: { postId: number; navigation: ScreenProps<'PostViewer'>['navigation']; active: boolean; fallback?: Post }) {
+function PostViewerPage({ postId, navigation, active, fallback, suggest, onDismissSuggest }: { postId: number; navigation: ScreenProps<'PostViewer'>['navigation']; active: boolean; fallback?: Post; suggest?: string | null; onDismissSuggest?: (term: string) => void }) {
   const openProfile = useProfileTap();
   const insets = useSafeAreaInsets();
   const { contentWidth, gutter } = useLayout();
@@ -955,57 +962,59 @@ function PostViewerPage({ postId, navigation, active, fallback }: { postId: numb
         ) : null}
       </View>
 
-      {/* ------------------------------------------------- the docked control plane */}
-      <View
-        style={{
-          position: 'absolute',
-          left: gutter,
-          right: gutter,
-          bottom: insets.bottom + space.xs,
-          flexDirection: 'row',
-          alignItems: 'center',
-          gap: 8,
-          height: 52,
-          paddingHorizontal: 8,
-          borderRadius: radius.lg,
-          backgroundColor: 'rgba(16,16,20,0.82)',
-          borderWidth: 1,
-          borderColor: colors.borderStrong,
-        }}
-      >
-        <Pressable
-          onPress={() => setCommentsOpen(true)}
-          accessibilityRole="button"
-          accessibilityLabel="Add a comment"
-          style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 9, paddingLeft: 8 }}
+      {/* ------------------------------------------------- the foot dock
+          The comment-typing field is gone. Comments are read and written from the
+          comment icon on the rail, which lifts the one comment sheet. In the slot
+          the typing field used to hold sits the search-suggestion chip — the same
+          pill TikTok puts at the foot of a reel. When there is nothing to suggest
+          (and no Whisper to offer) the dock simply is not there: no empty box. */}
+      {(suggest || (!post.mine && post.author.crush?.mutual)) ? (
+        <View
+          style={{
+            position: 'absolute',
+            left: gutter,
+            right: gutter,
+            bottom: insets.bottom + space.xs,
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: 8,
+          }}
         >
-          <Avatar uri={me?.profile.photos[0]?.url ?? null} name={me?.profile.name || 'You'} size={28} />
-          <Txt variant="small" color="textMuted" numberOfLines={1} style={{ flex: 1 }}>
-            Add a thought…
-          </Txt>
-        </Pressable>
-        {!post.mine && post.author.crush?.mutual ? (
-          <Pressable
-            onPress={whisper}
-            accessibilityRole="button"
-            accessibilityLabel="Whisper this person"
-            style={{
-              flexDirection: 'row',
-              alignItems: 'center',
-              gap: 6,
-              paddingHorizontal: 14,
-              height: 38,
-              borderRadius: radius.md,
-              backgroundColor: colors.gold,
-            }}
-          >
-            <Ionicons name="send" size={14} color={colors.onGold} />
-            <Txt variant="bodyStrong" style={{ color: colors.onGold }}>
-              Whisper
-            </Txt>
-          </Pressable>
-        ) : null}
-      </View>
+          {suggest ? (
+            <Pressable
+              onPress={() => navigation.navigate('Search', { q: suggest })}
+              accessibilityRole="button"
+              accessibilityLabel={`Search HolUpp for ${suggest}`}
+              style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, height: 46, paddingHorizontal: 14, borderRadius: 999, backgroundColor: 'rgba(16,16,20,0.72)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.2)' }}
+            >
+              <Ionicons name="search" size={15} color="#FFFFFF" />
+              <Txt variant="small" color="#FFFFFF" numberOfLines={1} style={{ flex: 1 }}>Search · {suggest}</Txt>
+              <Ionicons name="chevron-forward" size={15} color="rgba(255,255,255,0.7)" />
+            </Pressable>
+          ) : <View style={{ flex: 1 }} />}
+          {!post.mine && post.author.crush?.mutual ? (
+            <Pressable
+              onPress={whisper}
+              accessibilityRole="button"
+              accessibilityLabel="Whisper this person"
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: 6,
+                paddingHorizontal: 14,
+                height: 38,
+                borderRadius: radius.md,
+                backgroundColor: colors.gold,
+              }}
+            >
+              <Ionicons name="send" size={14} color={colors.onGold} />
+              <Txt variant="bodyStrong" style={{ color: colors.onGold }}>
+                Whisper
+              </Txt>
+            </Pressable>
+          ) : null}
+        </View>
+      ) : null}
 
       {/* ------------------------------------------------- reaction picker */}
       <ShareToWhisper visible={shareOpen} post={post} onClose={() => setShareOpen(false)} />

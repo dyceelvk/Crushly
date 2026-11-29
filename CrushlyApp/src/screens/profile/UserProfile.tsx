@@ -492,83 +492,103 @@ export function SpaceScreen({
               row underneath, which cost about 120 points of vertical space and
               pushed the tabs — the thing people actually came to use — below the
               fold. */}
-          <View style={{ marginTop: -(FACE / 2 + 4), flexDirection: 'row', alignItems: 'flex-start', gap: space.md }}>
+          {/* ── The header, the way X draws a Space ──────────────────────────
+              The face stands on the edge of the cover by half, alone on the
+              left, with the main act (Edit Space / Add Up) on the right at the
+              face's lower edge. Everything that identifies the person — name,
+              handle, bio, where they are, the numbers — runs full-width beneath
+              the face, not squeezed into the space beside it. */}
+          <View style={{ marginTop: -(FACE / 2 + 4), flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', gap: space.md }}>
             <Pressable
               onPress={onFacePress}
               accessibilityRole="button"
               accessibilityLabel={p.moments.length ? `Open ${p.name}’s photo or Moments` : `See ${p.name}’s photo`}
             >
-              {/* The ring is a door to Moments: coloured when there is something
-                  unwatched, quiet once watched, absent when there is nothing.
-                  On your own Space there is no ring — the Moments tab below is
-                  already that door, and a ring on your own face reads as a shape
-                  stuck behind the picture. */}
               {!mine && p.moments.length ? (
                 <LinearGradient
                   colors={momentSeen ? [MOMENT_RING_SEEN, MOMENT_RING_SEEN] : [colors.gold, colors.crush, colors.goldDeep]}
                   start={{ x: 0, y: 0 }}
                   end={{ x: 1, y: 1 }}
-                  style={{ width: FACE + 9, height: FACE + 9, borderRadius: (FACE + 9) / 2, alignItems: 'center', justifyContent: 'center' }}
+                  style={{ width: FACE + 12, height: FACE + 12, borderRadius: (FACE + 12) / 2, alignItems: 'center', justifyContent: 'center' }}
                 >
-                  <View style={{ padding: 2.5, borderRadius: FACE, backgroundColor: colors.bg }}>
+                  <View style={{ padding: 3, borderRadius: 999, backgroundColor: colors.bg }}>
                     <Avatar uri={p.photos[0]?.url ?? null} name={p.name} size={FACE} />
                   </View>
                 </LinearGradient>
               ) : (
-                /* The two-and-a-half point gap between the ring and the picture
-                   is the page's own colour, so it has to be a colour: left
-                   transparent it shows whatever is behind it, which on the wash
-                   is a second, muddier ring. */
-                <View style={{ padding: 2.5, borderRadius: FACE, backgroundColor: colors.bg }}>
-                  <Avatar uri={p.photos[0]?.url ?? null} name={p.name} size={FACE} />
+                <View style={{ padding: 3, borderRadius: 999, backgroundColor: colors.bg }}>
+                  <View style={{ borderWidth: 3, borderColor: '#FFFFFF', borderRadius: 999, overflow: 'hidden', backgroundColor: colors.bg }}>
+                    <Avatar uri={p.photos[0]?.url ?? null} name={p.name} size={FACE} />
+                  </View>
                 </View>
               )}
             </Pressable>
 
-            <View style={{ flex: 1, minWidth: 0, paddingTop: space.md }}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                <Txt variant="title" numberOfLines={1} style={{ flexShrink: 1 }}>
-                  {p.name}
-                  {p.age ? <Txt variant="title" color="textSecondary">{`, ${p.age}`}</Txt> : null}
-                </Txt>
-                <VerifiedBadge size={18} tier={p.badgeTier ?? (p.verified ? 'verified' : 'none')} />
-              </View>
+            <View style={{ flex: 1, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'flex-end', gap: space.sm, paddingBottom: 4 }}>
+              {mine ? (
+                <>
+                  <Pressable
+                    onPress={() => navigation.navigate('EditProfile')}
+                    accessibilityRole="button"
+                    accessibilityLabel="Edit your Space"
+                    style={{ backgroundColor: 'transparent', borderWidth: 1, borderColor: colors.border, borderRadius: 999, paddingHorizontal: 22, paddingVertical: 10, alignItems: 'center' }}
+                  >
+                    <Txt variant="button" style={{ color: colors.text }}>Edit Space</Txt>
+                  </Pressable>
+                  <IconButton icon="lock-closed-outline" size={40} variant="surface" label="Added Up list privacy" onPress={() => setOutgoingMenu(true)} />
+                  <IconButton icon="person-add-outline" size={40} variant="surface" label="View Homie requests" onPress={() => setHomieRequestsOpen(true)} />
+                </>
+              ) : (
+                <>
+                  <FollowButton id={p.id} name={p.name} full />
+                  <IconButton icon="chatbubble-outline" size={40} variant="surface" color={p.canMessage ? colors.text : colors.textMuted} label={`Whisper ${p.name}`} onPress={message} />
+                  <IconButton icon="ellipsis-horizontal" size={40} variant="surface" label={`More options for ${p.name}`} onPress={() => openActions(member, spaceActions)} />
+                </>
+              )}
+            </View>
+          </View>
 
-              <Txt variant="small" color="textSecondary" numberOfLines={1} style={{ marginTop: 2 }}>
-                {[p.username ? `@${p.username}` : null, p.pronouns].filter(Boolean).join('  ·  ')}
+          <View style={{ marginTop: space.sm }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <Txt variant="title" numberOfLines={1} style={{ flexShrink: 1 }}>
+                {p.name}
+                {p.age ? <Txt variant="title" color="textSecondary">{`, ${p.age}`}</Txt> : null}
               </Txt>
+              <VerifiedBadge size={18} tier={p.badgeTier ?? (p.verified ? 'verified' : 'none')} />
+            </View>
+            <Txt variant="small" color="textSecondary" numberOfLines={1} style={{ marginTop: 2 }}>
+              {[p.username ? `@${p.username}` : null, p.pronouns].filter(Boolean).join('  ·  ')}
+            </Txt>
+          </View>
 
-              {/* The X-style meta line: where they are, and the door to their
-                  Space. Only what is true is shown — no invented join date. */}
-              {(p.city || p.username) ? (
-                <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 12, marginTop: 6 }}>
-                  {p.city ? (
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                      <Ionicons name="location-outline" size={13} color={colors.textMuted} />
-                      <Txt variant="caption" color="textSecondary">{p.city}</Txt>
-                    </View>
-                  ) : null}
-                  {p.username ? (
-                    <Pressable onPress={copyPublic} accessibilityRole="link" accessibilityLabel="Copy your Space link" style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                      <Ionicons name="link-outline" size={13} color={colors.primary} />
-                      <Txt variant="caption" color="primary">holupp.net/u/{p.username}</Txt>
-                    </Pressable>
-                  ) : null}
+          {p.bio ? (
+            <View style={{ marginTop: space.sm }}>
+              <Txt variant="body" numberOfLines={showFullBio ? undefined : 3}><LinkText text={p.bio} bare /></Txt>
+              {p.bio.length > 80 ? (
+                <Pressable onPress={() => setShowFullBio((open) => !open)} accessibilityRole="button" accessibilityLabel={showFullBio ? 'Show less bio' : 'Show full bio'}>
+                  <Txt variant="small" color="gold">{showFullBio ? 'Show less' : 'Show more'}</Txt>
+                </Pressable>
+              ) : null}
+            </View>
+          ) : null}
+
+          {(p.city || p.username) ? (
+            <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 12, marginTop: 6 }}>
+              {p.city ? (
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                  <Ionicons name="location-outline" size={13} color={colors.textMuted} />
+                  <Txt variant="caption" color="textSecondary">{p.city}</Txt>
                 </View>
               ) : null}
+              {p.username ? (
+                <Pressable onPress={copyPublic} accessibilityRole="link" accessibilityLabel="Copy your Space link" style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                  <Ionicons name="link-outline" size={13} color={colors.primary} />
+                  <Txt variant="caption" color="primary">holupp.net/u/{p.username}</Txt>
+                </Pressable>
+              ) : null}
+            </View>
+          ) : null}
 
-              {/* The numbers, as prose. On your own Space, four of them, evenly
-                  spaced, each one its own door: Add Ups, Added Up, Homies and
-                  the likes their content has earned. On somebody else's Space
-                  the Homies number is not a second door to the same list the
-                  Homies pill below already opens — a visitor sees three numbers,
-                  Add Ups, Added Up and Likes, and reaches the Homies list from
-                  the pill that says Homies.
-
-                  They are evenly spaced rather than tucked together because
-                  four numbers with four words under them is already a row; the
-                  row is where the eye lands after the name, so it should look
-                  deliberate rather than crowded into one corner. */}
               {relationship.data ? (
                 <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 16, rowGap: 6, marginTop: space.sm }}>
                   <Pressable
@@ -658,66 +678,7 @@ export function SpaceScreen({
                   <Txt variant="small" color="textSecondary">Tap to retry</Txt>
                 </Pressable>
               ) : null}
-            </View>
-          </View>
 
-          {/* ── One action row ───────────────────────────────────────────────
-              Everything you can do about this person, in one line: the main act
-              as a wide pill, the smaller ones as circles beside it. On your own
-              Space the main act is Edit Space; on somebody else's it is Add Up,
-              which is what a visitor came to press.
-
-              The owner controls that used to live as text links in the stats row
-              — Add Up privacy, Added Up privacy, Homie requests — are moved into
-              that same row as the two circles and the menu, so they are reachable
-              without a line of gold text sitting in the middle of the numbers. */}
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, marginTop: space.md }}>
-            {mine ? (
-              <Pressable
-                onPress={() => navigation.navigate('EditProfile')}
-                accessibilityRole="button"
-                accessibilityLabel="Edit your Space"
-                style={{ flex: 1, backgroundColor: 'transparent', borderWidth: 1, borderColor: colors.border, borderRadius: 999, paddingVertical: 12, alignItems: 'center' }}
-              >
-                <Txt variant="button" style={{ color: colors.text }}>Edit Space</Txt>
-              </Pressable>
-            ) : (
-              <View style={{ flex: 1 }}>
-                <FollowButton id={p.id} name={p.name} full />
-              </View>
-            )}
-
-            {mine ? (
-              <>
-                {/* Two lists, two locks, and they are told apart by name. The
-                    lock opens the Added Up list — who may see the people *you*
-                    added — because the arrow next to it holds the Add Ups
-                    themselves. Naming it "Add Up list privacy" and opening the
-                    other sheet was one lock standing in front of the wrong door. */}
-                <IconButton icon="lock-closed-outline" size={44} variant="surface" label="Added Up list privacy" onPress={() => setOutgoingMenu(true)} />
-                <IconButton icon="person-add-outline" size={44} variant="surface" label="View Homie requests" onPress={() => setHomieRequestsOpen(true)} />
-              </>
-            ) : (
-              <>
-                <IconButton icon="chatbubble-outline" size={44} variant="surface" color={p.canMessage ? colors.text : colors.textMuted} label={`Whisper ${p.name}`} onPress={message} />
-                <IconButton icon="ellipsis-horizontal" size={44} variant="surface" label={`More options for ${p.name}`} onPress={() => openActions(member, spaceActions)} />
-              </>
-            )}
-          </View>
-
-          {/* The bio, under the action row: read after you know who this is
-              and what you can do about it, which is the order the brief asks
-              for (name, proof, action, context). */}
-          {p.bio ? (
-            <View style={{ marginTop: space.md }}>
-              <Txt variant="body" numberOfLines={showFullBio ? undefined : 3}><LinkText text={p.bio} bare /></Txt>
-              {p.bio.length > 80 ? (
-                <Pressable onPress={() => setShowFullBio((open) => !open)} accessibilityRole="button" accessibilityLabel={showFullBio ? 'Show less bio' : 'Show full bio'}>
-                  <Txt variant="small" color="gold">{showFullBio ? 'Show less' : 'Show more'}</Txt>
-                </Pressable>
-              ) : null}
-            </View>
-          ) : null}
 
           {/* Keep Close is a thing one member does to another, so it belongs
               with the other actions on somebody else's Space and nowhere on
