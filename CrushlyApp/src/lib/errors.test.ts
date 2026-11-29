@@ -16,7 +16,7 @@ test('connection failures tell the member what to do', () => {
 });
 
 test('auth failures have clear, specific next steps', () => {
-  assert.equal(errorLine(new Error('Invalid login credentials')), 'That email and password don’t match. Check them and try again.');
+  assert.equal(errorLine(new Error('Invalid login credentials')), 'That email and password don’t match. If you created this account with Google, use Continue with Google — your Gmail password is not a holUpp password.');
   assert.equal(errorLine(new Error('Email not confirmed')), 'Confirm your email first. Check your inbox for the code or link.');
   assert.equal(errorLine(new Error('Token has expired')), 'That code or link has expired. Request a new one.');
   assert.equal(errorLine(new Error('Email rate limit exceeded')), 'Too many attempts just now. Wait a little, then try again.');

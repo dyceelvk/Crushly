@@ -162,7 +162,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (error) {
         const msg = String(error.message ?? '');
         if (isCaptchaError(msg)) throw new ApiError(400, captchaFailureMessage(msg), 'captcha');
-        if (/invalid login credentials/i.test(msg)) throw new ApiError(401, 'That email and password don’t match.');
+        if (/invalid login credentials/i.test(msg)) throw new ApiError(401, 'That email and password don’t match. If you created this account with Google, use Continue with Google — your Gmail password is not a holUpp password.');
         // A stable code, so the sign-in screen can offer the way out of this
         // state instead of only describing it.
         if (/not confirmed/i.test(msg)) throw new ApiError(403, 'Your email isn’t confirmed yet. We can send you a fresh code.', 'email-unconfirmed');

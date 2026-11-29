@@ -35,7 +35,7 @@ export function errorTitle(title: string): string {
 
 /** Common backend/auth failures translated to specific, actionable language. */
 const FRIENDLY_ERRORS: readonly [RegExp, string][] = [
-  [/invalid login credentials|email and password.*don.t match/i, 'That email and password don’t match. Check them and try again.'],
+  [/invalid login credentials|email and password.*don.t match/i, 'That email and password don’t match. If you created this account with Google, use Continue with Google — your Gmail password is not a holUpp password.'],
   [/email not confirmed|not confirmed/i, 'Confirm your email first. Check your inbox for the code or link.'],
   [/expired.*(token|otp|code|link)|(token|otp|code|link).*expired/i, 'That code or link has expired. Request a new one.'],
   [/invalid.*(token|otp|code)|incorrect.*(token|otp|code)|otp.*invalid/i, 'That code or link didn’t work. Check it and try again.'],
