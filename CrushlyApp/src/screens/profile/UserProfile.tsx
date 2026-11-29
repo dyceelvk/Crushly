@@ -535,8 +535,27 @@ export function SpaceScreen({
               </View>
 
               <Txt variant="small" color="textSecondary" numberOfLines={1} style={{ marginTop: 2 }}>
-                {[p.username ? `@${p.username}` : null, p.city, p.pronouns].filter(Boolean).join('  ·  ')}
+                {[p.username ? `@${p.username}` : null, p.pronouns].filter(Boolean).join('  ·  ')}
               </Txt>
+
+              {/* The X-style meta line: where they are, and the door to their
+                  Space. Only what is true is shown — no invented join date. */}
+              {(p.city || p.username) ? (
+                <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 12, marginTop: 6 }}>
+                  {p.city ? (
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                      <Ionicons name="location-outline" size={13} color={colors.textMuted} />
+                      <Txt variant="caption" color="textSecondary">{p.city}</Txt>
+                    </View>
+                  ) : null}
+                  {p.username ? (
+                    <Pressable onPress={copyPublic} accessibilityRole="link" accessibilityLabel="Copy your Space link" style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                      <Ionicons name="link-outline" size={13} color={colors.primary} />
+                      <Txt variant="caption" color="primary">holupp.net/u/{p.username}</Txt>
+                    </Pressable>
+                  ) : null}
+                </View>
+              ) : null}
 
               {/* The numbers, as prose. On your own Space, four of them, evenly
                   spaced, each one its own door: Add Ups, Added Up, Homies and
@@ -551,36 +570,36 @@ export function SpaceScreen({
                   row is where the eye lands after the name, so it should look
                   deliberate rather than crowded into one corner. */}
               {relationship.data ? (
-                <View style={{ flexDirection: 'row', marginTop: space.sm }}>
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 16, rowGap: 6, marginTop: space.sm }}>
                   <Pressable
-                    style={{ flex: 1, minWidth: 0 }}
+                    style={{ flexDirection: 'row', alignItems: 'baseline', gap: 5 }}
                     onPress={() => { setListOpenSequence(n => n + 1); setRelationshipList('addUps'); }}
                     accessibilityRole="button"
                     accessibilityLabel={`${relationship.data.addUps} Add Ups. View people`}
                   >
                     <Txt variant="bodyStrong" style={{ fontSize: 17 }}>{formatCount(relationship.data.addUps)}</Txt>
-                    <Txt variant="caption" color="textSecondary" numberOfLines={1} style={{ fontSize: 10.5 }}>Add Ups</Txt>
+                    <Txt variant="caption" color="textSecondary" numberOfLines={1} style={{ fontSize: 12.5 }}>Add Ups</Txt>
                   </Pressable>
                   {typeof relationship.data.addedUp === 'number' ? (
                     <Pressable
-                      style={{ flex: 1, minWidth: 0 }}
+                      style={{ flexDirection: 'row', alignItems: 'baseline', gap: 5 }}
                       onPress={() => { setListOpenSequence(n => n + 1); setRelationshipList('addedUp'); }}
                       accessibilityRole="button"
                       accessibilityLabel={`${relationship.data.addedUp} Added Up. View people`}
                     >
                       <Txt variant="bodyStrong" style={{ fontSize: 17 }}>{formatCount(relationship.data.addedUp)}</Txt>
-                      <Txt variant="caption" color="textSecondary" numberOfLines={1} style={{ fontSize: 10.5 }}>Added Up</Txt>
+                      <Txt variant="caption" color="textSecondary" numberOfLines={1} style={{ fontSize: 12.5 }}>Added Up</Txt>
                     </Pressable>
                   ) : null}
                   {mine && homies.data ? (
                     <Pressable
-                      style={{ flex: 1, minWidth: 0 }}
+                      style={{ flexDirection: 'row', alignItems: 'baseline', gap: 5 }}
                       onPress={() => { setListOpenSequence(n => n + 1); setRelationshipList('keptClose'); }}
                       accessibilityRole="button"
                       accessibilityLabel={`${homies.data.count} Homies. View people`}
                     >
                       <Txt variant="bodyStrong" style={{ fontSize: 17 }}>{formatCount(homies.data.count)}</Txt>
-                      <Txt variant="caption" color="textSecondary" numberOfLines={1} style={{ fontSize: 10.5 }}>Homies</Txt>
+                      <Txt variant="caption" color="textSecondary" numberOfLines={1} style={{ fontSize: 12.5 }}>Homies</Txt>
                     </Pressable>
                   ) : null}
                   {/* All Round Likes: posts + Moments + comments. On a backend
@@ -592,7 +611,7 @@ export function SpaceScreen({
                       in the About tab and in the accessibility label. */}
                   {typeof (relationship.data.allRoundLikes ?? relationship.data.postLikes) === 'number' ? (
                     <View
-                      style={{ flex: 1, minWidth: 0 }}
+                      style={{ flexDirection: 'row', alignItems: 'baseline', gap: 5 }}
                       accessibilityLabel={
                         typeof relationship.data.allRoundLikes === 'number'
                           ? `${relationship.data.allRoundLikes} likes received across posts, Moments and comments`
@@ -600,7 +619,7 @@ export function SpaceScreen({
                       }
                     >
                       <Txt variant="bodyStrong" style={{ fontSize: 17 }}>{formatCount((relationship.data.allRoundLikes ?? relationship.data.postLikes)!)}</Txt>
-                      <Txt variant="caption" color="textSecondary" numberOfLines={1} style={{ fontSize: 10.5 }}>
+                      <Txt variant="caption" color="textSecondary" numberOfLines={1} style={{ fontSize: 12.5 }}>
                         {typeof relationship.data.allRoundLikes === 'number' ? 'Likes' : mine ? 'Post likes' : 'Public post likes'}
                       </Txt>
                     </View>
@@ -613,23 +632,23 @@ export function SpaceScreen({
                   {mine ? (
                     typeof relationship.data.views === 'number' ? (
                       <Pressable
-                        style={{ flex: 1, minWidth: 0 }}
+                        style={{ flexDirection: 'row', alignItems: 'baseline', gap: 5 }}
                         onPress={() => navigation.navigate('SpaceViewers')}
                         accessibilityRole="button"
                         accessibilityLabel={`${relationship.data.views} people opened your Space. See who`}
                       >
                         <Txt variant="bodyStrong" style={{ fontSize: 17 }}>{formatCount(relationship.data.views)}</Txt>
-                        <Txt variant="caption" color="textSecondary" numberOfLines={1} style={{ fontSize: 10.5 }}>Views</Txt>
+                        <Txt variant="caption" color="textSecondary" numberOfLines={1} style={{ fontSize: 12.5 }}>Views</Txt>
                       </Pressable>
                     ) : (
                       <Pressable
-                        style={{ flex: 1, minWidth: 0 }}
+                        style={{ flexDirection: 'row', alignItems: 'baseline', gap: 5 }}
                         onPress={() => navigation.navigate('SpaceViewers')}
                         accessibilityRole="button"
                         accessibilityLabel="Space views. See who"
                       >
                         <Txt variant="bodyStrong" style={{ fontSize: 17 }}>—</Txt>
-                        <Txt variant="caption" color="textSecondary" numberOfLines={1} style={{ fontSize: 10.5 }}>Views</Txt>
+                        <Txt variant="caption" color="textSecondary" numberOfLines={1} style={{ fontSize: 12.5 }}>Views</Txt>
                       </Pressable>
                     )
                   ) : null}
@@ -658,9 +677,9 @@ export function SpaceScreen({
                 onPress={() => navigation.navigate('EditProfile')}
                 accessibilityRole="button"
                 accessibilityLabel="Edit your Space"
-                style={{ flex: 1, backgroundColor: colors.text, borderRadius: 999, paddingVertical: 13, alignItems: 'center' }}
+                style={{ flex: 1, backgroundColor: 'transparent', borderWidth: 1, borderColor: colors.border, borderRadius: 999, paddingVertical: 12, alignItems: 'center' }}
               >
-                <Txt variant="button" style={{ color: colors.bg }}>Edit Space</Txt>
+                <Txt variant="button" style={{ color: colors.text }}>Edit Space</Txt>
               </Pressable>
             ) : (
               <View style={{ flex: 1 }}>
@@ -779,6 +798,7 @@ export function SpaceScreen({
               ]}
               active={tab}
               onChange={setTab}
+              variant="accent"
               accessibilityLabel={`${p.name}’s Space`}
             />
             <View style={{ height: 1, backgroundColor: colors.border, marginTop: space.xs }} />

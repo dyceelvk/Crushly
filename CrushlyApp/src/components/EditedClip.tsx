@@ -374,7 +374,12 @@ export function EditedClip({
       else musicPlayer?.pause();
     } else {
       releaseFocus(player);
-      if (player.playing) player.pause();
+      // Pause unconditionally. `player.playing` can read stale on the web (the
+      // HTML element updates a tick behind), and guarding the pause on it let a
+      // clip that scrolled past keep talking — the "video below still plays"
+      // bug. pause() is idempotent, so calling it on an already-paused clip is
+      // free; trusting the flag to decide is what cost us.
+      try { player.pause(); } catch { /* already gone */ }
       setPlaying(false);
       musicPlayer?.pause();
     }
